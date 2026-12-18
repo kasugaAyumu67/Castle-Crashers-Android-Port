@@ -17,6 +17,11 @@
 #include "strtab.h"
 #include "swf.h"
 #include "view_fit.h"
+#include "touch_assets.h"
+#include "touch_layout.h"
+#include "touch_overlay.h"
+
+#include <pthread.h>
 
 #define TICKS_PER_SECOND 30
 #define MAX_TICKS_PER_FRAME 2
@@ -39,6 +44,15 @@ static float g_surf_w, g_surf_h;
 static volatile uint32_t g_buttons;
 static double g_last_time, g_acc, g_since_save;
 static int g_ready;
+
+// Touch controls: the layout and the fingers. The UI thread writes fingers, the GL thread reads them.
+static TouchLayout g_touch_layout;
+static TouchInput g_touch;
+static pthread_mutex_t g_touch_lock = PTHREAD_MUTEX_INITIALIZER;
+static DrawList g_overlay;
+static TouchQuad g_quads[TOUCH_MAX_QUADS];
+static int g_nquads;
+static Movie *g_pause_mv;
 
 static double now_seconds(void) {
     struct timespec ts;
@@ -124,6 +138,7 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
         return 0;
     }
     swf_bitmap_loaded = gl_bitmap_loaded;
+    touch_assets_load();
 
     // The game's text table and font. Text is left out without them, as on the Vita.
     char path[1024];
@@ -147,6 +162,15 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
         LOGE_("MAIN.swf is missing or unreadable\n");
         return 0;
     }
+
+    // The button clips for the touch controls come from the game's own pause movie.
+    g_pause_mv = load_movie(NULL, "PAUSE.swf");
+    touch_overlay_init(g_pause_mv);
+
+    touch_layout_default(&g_touch_layout);
+    join(path, sizeof path, g_paths.save_dir, "touch.txt");
+    touch_layout_load(&g_touch_layout, path);
+    touch_input_reset(&g_touch);
 
     g_vm = as_new(load_movie);
     g_vm->rand_state = (uint32_t)time(NULL) ^ 0x9E3779B9u;
@@ -181,6 +205,24 @@ void game_set_view(ViewMode mode) { g_mode = mode; }
 
 void game_set_buttons(uint32_t bits) { g_buttons = bits; }
 
+void game_touch_down(int id, float x, float y) {
+    pthread_mutex_lock(&g_touch_lock);
+    touch_input_down(&g_touch, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, id, x, y);
+    pthread_mutex_unlock(&g_touch_lock);
+}
+
+void game_touch_move(int id, float x, float y) {
+    pthread_mutex_lock(&g_touch_lock);
+    touch_input_move(&g_touch, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, id, x, y);
+    pthread_mutex_unlock(&g_touch_lock);
+}
+
+void game_touch_up(int id) {
+    pthread_mutex_lock(&g_touch_lock);
+    touch_input_up(&g_touch, id);
+    pthread_mutex_unlock(&g_touch_lock);
+}
+
 void game_frame(void) {
     if (!g_ready) {
         clear_surface();
@@ -193,9 +235,12 @@ void game_frame(void) {
     g_last_time = now;
     if (g_acc > MAX_TICKS_PER_FRAME * tick) g_acc = MAX_TICKS_PER_FRAME * tick;   // after a stall, don't run a burst
 
-    // The pad state for this pass, as the Vita sets it before the ticks.
+    // The pad state for this pass: the gamepad's buttons plus the fingers on the touch controls.
+    pthread_mutex_lock(&g_touch_lock);
+    uint32_t touch_bits = touch_input_bits(&g_touch, &g_touch_layout, (int)g_surf_w, (int)g_surf_h);
+    pthread_mutex_unlock(&g_touch_lock);
     memset(cc_keys, 0, sizeof cc_keys);
-    cc_port_keys(1, g_buttons);
+    cc_port_keys(1, g_buttons | touch_bits);
 
     int ticked = 0;
     while (g_acc >= tick) {
@@ -203,6 +248,9 @@ void game_frame(void) {
         as_tick(g_vm);
         as_gc(g_vm);
         g_acc -= tick;
+        pthread_mutex_lock(&g_touch_lock);
+        touch_input_tick(&g_touch);
+        pthread_mutex_unlock(&g_touch_lock);
         ticked = 1;
     }
 
@@ -238,6 +286,16 @@ void game_frame(void) {
     as_render_mc(g_vm->root, screen, CX_IDENTITY, &g_vb);
     gl_draw_list(&g_vb, g_surf_w, g_surf_h);
     glDisable(GL_SCISSOR_TEST);
+
+    // The touch controls over the whole surface, not clipped to the game's box.
+    pthread_mutex_lock(&g_touch_lock);
+    touch_overlay_build(&g_touch_layout, &g_touch, (int)g_surf_w, (int)g_surf_h, &g_overlay, g_quads, &g_nquads);
+    pthread_mutex_unlock(&g_touch_lock);
+    gl_draw_list(&g_overlay, g_surf_w, g_surf_h);
+    for (int i = 0; i < g_nquads; i++) {
+        const TouchQuad *q = &g_quads[i];
+        gl_draw_quad(q->tex, q->x, q->y, q->w, q->h, q->alpha, g_surf_w, g_surf_h);
+    }
 }
 
 void game_stop(void) {

@@ -20,6 +20,11 @@ void game_set_view(ViewMode mode);
 // The player's buttons as a CCB_* bit mask (cc_host.h). Set from the UI thread.
 void game_set_buttons(uint32_t bits);
 
+// Touch: a finger down, moved or lifted (surface pixels, the platform's pointer id). Any thread.
+void game_touch_down(int id, float x, float y);
+void game_touch_move(int id, float x, float y);
+void game_touch_up(int id);
+
 // One display frame: runs the due game ticks, then draws. Call on the GL thread.
 void game_frame(void);
 

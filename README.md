@@ -42,7 +42,10 @@ The data is stored in the app's private folder. Please don't ask for or share ga
 - [ ] Verified on a device: nothing has been run on a phone yet. Needs a test with the player's data.
 - [ ] Mode switch in the game's own options page (16:9 and 4:3 are read from settings, no UI yet).
 - [ ] Audio (sfx and music): `audio.c` is Vita-only and not ported yet.
-- [ ] Editable touch controls (size, opacity, position) using the layout art.
+- [x] Touch controls from the player's layout (`core/src/touch_layout.c`): joystick with walk and run, item bar swipes (R2/L2), A, Y, X, DEF, MAG, map, pause. Host tests in `core/tests/`.
+- [x] Touch art: face buttons from the game's own PAUSE.swf clips; joystick, item bar, map and pause from the player's PNGs in `android/app/src/main/assets/touch/`.
+- [ ] Editing the touch layout (move, size, opacity) inside the game's own Help & Options pages. The data model and saved file (`touch.txt`) exist; the editing page does not yet.
+- [ ] Resolution choice (device, 16:9, 4:3) as a row in the game's Settings page. Stored in preferences; no row yet.
 - [ ] Button mapping as in the in-game Controls page; gamepad sticks.
 - [ ] HUD placement on wide screens and the level camera: check that the levels draw the scenery beyond the stage.
 - [ ] Heat shimmer effect (Vita-only shader path, not ported).

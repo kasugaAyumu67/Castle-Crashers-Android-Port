@@ -16,6 +16,8 @@ add_library(ccandroid SHARED
     cc_android.c
     game.c
     gl_draw.c
+    touch_assets.c
+    touch_overlay.c
     ${CORE_SOURCES}
     ${TESS_SOURCES}
 )

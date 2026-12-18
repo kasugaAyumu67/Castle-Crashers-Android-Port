@@ -1,6 +1,6 @@
 package com.ccandroid;
 
-/** JNI bridge to the game loop (android/app/src/main/cpp/game.c). All calls run on the GL thread, except setButtons. */
+/** JNI bridge to the game loop (android/app/src/main/cpp/game.c). Frame calls run on the GL thread; buttons and touch come from the UI thread. */
 final class NativeCore {
     static {
         System.loadLibrary("ccandroid");
@@ -35,7 +35,9 @@ final class NativeCore {
 
     private NativeCore() {}
 
-    static native boolean gameStart(String dataDir, String saveDir, int viewMode, float surfW, float surfH);
+    static native boolean gameStart(String dataDir, String saveDir, android.content.res.AssetManager assets,
+                                    int viewMode, float surfW, float surfH);
+    static native void gameTouch(int action, int pointerId, float x, float y);   // action: 0 down, 1 move, 2 up
     static native void gameResize(float surfW, float surfH);
     static native void gameSetView(int viewMode);
     static native void gameSetButtons(int bits);

@@ -5,6 +5,7 @@ import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Toast;
 
@@ -32,9 +33,30 @@ public class GameActivity extends Activity {
         view.setEGLConfigChooser(8, 8, 8, 8, 16, 8);   // a stencil buffer: the game's masks need it
         view.setPreserveEGLContextOnPause(true);       // the loaded game survives a pause
         view.setRenderer(new Renderer());
+        view.setOnTouchListener(this::onTouch);
         view.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         setContentView(view);
         hideSystemBars();
+    }
+
+    /** Every finger goes to the native touch controls, which decide what it presses (touch_layout.c). */
+    private boolean onTouch(View v, MotionEvent e) {
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            int i = e.getActionIndex();
+            NativeCore.gameTouch(0, e.getPointerId(i), e.getX(i), e.getY(i));
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            for (int i = 0; i < e.getPointerCount(); i++) {
+                NativeCore.gameTouch(1, e.getPointerId(i), e.getX(i), e.getY(i));
+            }
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+            NativeCore.gameTouch(2, e.getPointerId(e.getActionIndex()), 0, 0);
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            for (int i = 0; i < e.getPointerCount(); i++) {
+                NativeCore.gameTouch(2, e.getPointerId(i), 0, 0);
+            }
+        }
+        return true;
     }
 
     private void hideSystemBars() {
@@ -120,7 +142,7 @@ public class GameActivity extends Activity {
                 File saves = new File(getFilesDir(), "saves");
                 saves.mkdirs();
                 int mode = ViewSettings.load(GameActivity.this);
-                started = NativeCore.gameStart(data.getAbsolutePath(), saves.getAbsolutePath(), mode, w, h);
+                started = NativeCore.gameStart(data.getAbsolutePath(), saves.getAbsolutePath(), getAssets(), mode, w, h);
                 if (!started) {
                     Log.e(TAG, "No se pudo iniciar el juego");
                     runOnUiThread(() -> {

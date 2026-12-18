@@ -263,3 +263,48 @@ void gl_draw_list(const DrawList *dl, float surf_w, float surf_h) {
     glStencilFunc(GL_ALWAYS, 1, 0xFF);
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
 }
+
+unsigned gl_texture_create(int w, int h, const unsigned char *rgba) {
+    if (!g_ready || !rgba || w <= 0 || h <= 0) return 0;
+    GLuint t = 0;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return (unsigned)t;
+}
+
+void gl_draw_quad(unsigned tex, float x, float y, float w, float h, float alpha, float surf_w, float surf_h) {
+    if (!g_ready || !tex || w <= 0 || h <= 0) return;
+    GlVert q[4] = {
+        {x,     y,     {255, 255, 255, 255}, 0, 0},
+        {x + w, y,     {255, 255, 255, 255}, 1, 0},
+        {x,     y + h, {255, 255, 255, 255}, 0, 1},
+        {x + w, y + h, {255, 255, 255, 255}, 1, 1},
+    };
+    // Same triangle list as the stage draws: two triangles from the four corners.
+    GlVert tri[6] = {q[0], q[1], q[2], q[1], q[3], q[2]};
+    Mat id = {1, 0, 0, 1, 0, 0};
+    float wvp[16];
+    wvp_for(&id, surf_w, surf_h, wvp);
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, (GLsizei)surf_w, (GLsizei)surf_h);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
+    glUseProgram(g_prog_tex);
+    glUniformMatrix4fv(g_loc_tex_wvp, 1, GL_FALSE, wvp);
+    glUniform1i(g_loc_tex_sampler, 0);
+    float tint[4] = {1, 1, 1, alpha};
+    glUniform4fv(g_loc_tex_tint, 1, tint);
+    glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
+    upload_and_draw(tri, 6);
+    glEnable(GL_STENCIL_TEST);
+}
