@@ -202,20 +202,23 @@ static Movie *load_movie(AsVm *vm, const char *url) {
         if (strcasecmp(g_movies[i].name, base) == 0) return g_movies[i].m;
     if (g_nmovies == MAX_MOVIES) return NULL;
 
+    // The scripts load "../sounds/x.swf" and "../lobby/x.swf" as well as game/ and levels/.
+    static const char *DIRS[] = {"game", "levels", "sounds", "lobby"};
     char path[1024];
     int is_level = 0;
-    join(path, sizeof path, g_paths.data_dir, "game");
-    strncat(path, "/", sizeof path - strlen(path) - 1);
-    strncat(path, base, sizeof path - strlen(path) - 1);
-    if (!file_exists(path)) {
-        join(path, sizeof path, g_paths.data_dir, "levels");
+    int found = 0;
+    for (int d = 0; d < 4 && !found; d++) {
+        join(path, sizeof path, g_paths.data_dir, DIRS[d]);
         strncat(path, "/", sizeof path - strlen(path) - 1);
         strncat(path, base, sizeof path - strlen(path) - 1);
-        is_level = 1;
-        if (!file_exists(path)) {
-            LOGE_("missing %s\n", base);
-            return NULL;
+        if (file_exists(path)) {
+            found = 1;
+            is_level = d == 1;
         }
+    }
+    if (!found) {
+        LOGE_("missing %s\n", base);
+        return NULL;
     }
 
     char err[256] = {0};

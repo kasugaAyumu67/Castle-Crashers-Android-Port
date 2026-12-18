@@ -93,7 +93,7 @@ void touch_overlay_build(const TouchLayout *L, const TouchInput *in, int surf_w,
     render_begin(clips);
 
     for (int e = TL_DEF; e <= TL_X; e++) {
-        if (g_cid[e] < 0 || e == TL_MAP || e == TL_PAUSE) continue;
+        if (g_cid[e] < 0 || e == TL_MAP || e == TL_PAUSE || e == TL_DEF || e == TL_MAG) continue;
         float cx, cy, r;
         touch_geometry(L, surf_w, surf_h, e, &cx, &cy, &r);
         float alpha = L->el[e].alpha * (touch_input_pressed(in, e) ? 1.0f : 0.9f);
@@ -132,4 +132,11 @@ void touch_overlay_build(const TouchLayout *L, const TouchInput *in, int surf_w,
 
     touch_geometry(L, surf_w, surf_h, TL_PAUSE, &cx, &cy, &r);
     add_quad(quads, nquads, touch_asset_tex(TA_PAUSE), cx - r, cy - r, 2 * r, 2 * r, L->el[TL_PAUSE].alpha);
+
+    // DEF and MAG: the player's own button art, lit while a finger is on them.
+    for (int e = TL_DEF; e <= TL_MAG; e += TL_MAG - TL_DEF) {
+        touch_geometry(L, surf_w, surf_h, e, &cx, &cy, &r);
+        float a = L->el[e].alpha * (touch_input_pressed(in, e) ? 1.0f : 0.9f);
+        add_quad(quads, nquads, touch_asset_tex(e == TL_DEF ? TA_DEF : TA_MAG), cx - r, cy - r, 2 * r, 2 * r, a);
+    }
 }

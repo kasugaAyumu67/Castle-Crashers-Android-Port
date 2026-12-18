@@ -3,6 +3,7 @@
 
     <application
         android:label="Castle Crashers"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hasCode="true"
         android:supportsRtl="false">
@@ -24,6 +25,7 @@
         <!-- The game. Allows ultrawide (up to 4:1) so the stage is not letterboxed by the system. -->
         <activity
             android:name=".GameActivity"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"

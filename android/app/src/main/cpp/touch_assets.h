@@ -5,7 +5,7 @@
 
 #include <android/asset_manager.h>
 
-enum { TA_JOY_BASE, TA_JOY_KNOB, TA_OBJ, TA_MAP, TA_PAUSE, TA_COUNT };
+enum { TA_JOY_BASE, TA_JOY_KNOB, TA_OBJ, TA_MAP, TA_PAUSE, TA_DEF, TA_MAG, TA_COUNT };
 
 // Called from JNI before the game starts. The manager must stay valid (a global reference).
 void touch_assets_set_manager(AAssetManager *m);

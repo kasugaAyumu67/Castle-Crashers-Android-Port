@@ -17,6 +17,8 @@ static const char *FILES[TA_COUNT] = {
     "touch/objetos.png",
     "touch/map.png",
     "touch/pausa.png",
+    "touch/def.png",
+    "touch/mag.png",
 };
 
 void touch_assets_set_manager(AAssetManager *m) { g_mgr = m; }
