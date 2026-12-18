@@ -28,6 +28,7 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <stdarg.h>
 
 #define TICKS_PER_SECOND 30
 #define MAX_TICKS_PER_FRAME 2
@@ -168,6 +169,23 @@ static void draw_pause(float sw, float sh) {
     gl_draw_list(&g_pause_ui, sw, sh);
 }
 
+// The game log: game_log.txt in the save folder, rewritten at each start, one line flushed at a time
+// so it survives a crash. Pull it with: adb shell run-as <package> cat files/saves/game_log.txt
+static FILE *g_log;
+static int g_ticks;
+static uint32_t g_last_logged_buttons;
+static double g_next_heartbeat;
+
+static void glog(const char *fmt, ...) {
+    if (!g_log) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(g_log, fmt, ap);
+    va_end(ap);
+    fputc('\n', g_log);
+    fflush(g_log);
+}
+
 static double now_seconds(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -177,6 +195,7 @@ static double now_seconds(void) {
 static void warn_cb(AsVm *vm, const char *msg) {
     (void)vm;
     LOGI_("AS warning: %s\n", msg);
+    glog("script warning: %s", msg);
 }
 
 static int file_exists(const char *path) {
@@ -218,8 +237,10 @@ static Movie *load_movie(AsVm *vm, const char *url) {
     }
     if (!found) {
         LOGE_("missing %s\n", base);
+        glog("MISSING %s (looked in game, levels, sounds, lobby)", base);
         return NULL;
     }
+    glog("load %s from %s", base, path);
 
     char err[256] = {0};
     Movie *m = swf_load(path, err, sizeof err);
@@ -246,6 +267,13 @@ static void clear_surface(void) {
 
 int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h) {
     g_paths = *paths;
+    {
+        char lp[1024];
+        join(lp, sizeof lp, g_paths.save_dir, "game_log.txt");
+        g_log = fopen(lp, "w");
+    }
+    glog("start: data=%s save=%s view=%d surface=%.0fx%.0f", g_paths.data_dir, g_paths.save_dir, (int)mode,
+         surf_w, surf_h);
     g_mode = mode;
     g_surf_w = surf_w;
     g_surf_h = surf_h;
@@ -328,6 +356,8 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     g_since_save = 0;
     g_ready = 1;
     LOGI_("game started: stage %dx%d\n", g_start->stage_w, g_start->stage_h);
+    glog("started: MAIN.swf stage %dx%d", g_start->stage_w, g_start->stage_h);
+    g_next_heartbeat = 0;
     return 1;
 }
 
@@ -338,7 +368,13 @@ void game_resize(float surf_w, float surf_h) {
 
 void game_set_view(ViewMode mode) { g_mode = mode; }
 
-void game_set_buttons(uint32_t bits) { g_buttons = bits; }
+void game_set_buttons(uint32_t bits) {
+    g_buttons = bits;
+    if (bits != g_last_logged_buttons) {   // a change of button state, not every frame
+        g_last_logged_buttons = bits;
+        glog("buttons 0x%x", (unsigned)bits);
+    }
+}
 
 void game_touch_down(int id, float x, float y) {
     pthread_mutex_lock(&g_touch_lock);
@@ -429,8 +465,17 @@ void game_frame(void) {
     }
     if (g_pf.open) g_acc = 0;   // the game stands still under the menu, with no burst after it
 
+    // Every two seconds: where the game is and what it is waiting for.
+    if (now >= g_next_heartbeat) {
+        g_next_heartbeat = now + 2.0;
+        int lvl = in_level(g_vm), mp = in_loader(g_vm, "MAP.swf"), sel = in_select(g_vm);
+        glog("heartbeat: ticks=%d buttons=0x%x touch=0x%x paused=%d level=%d map=%d select=%d root=%p",
+             g_ticks, (unsigned)g_buttons, (unsigned)touch_bits, g_pf.open, lvl, mp, sel, (void *)g_vm->root);
+    }
+
     int ticked = 0;
     while (g_acc >= tick) {
+        g_ticks++;
         cc_volleyball_tick(g_vm);
         as_tick(g_vm);
         as_gc(g_vm);
@@ -488,6 +533,9 @@ void game_frame(void) {
 
 void game_stop(void) {
     if (!g_ready) return;
+    glog("stop after %d ticks", g_ticks);
+    if (g_log) fclose(g_log);
+    g_log = NULL;
     audio_shutdown();
     char path[1024];
     join(path, sizeof path, g_paths.save_dir, "save.dat");
