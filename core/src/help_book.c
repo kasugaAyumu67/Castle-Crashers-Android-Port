@@ -88,8 +88,21 @@ int help_book_update(HelpBook *hb, unsigned pressed, float dt, int *sound) {
             hb->row = (hb->row + (pressed & HB_UP ? rows - 1 : 1)) % rows;
             *sound = 0;
         }
+        if (hb->row == HB_ROW_TOUCH && (pressed & HB_SELECT)) {   // the app runs the editor next
+            hb->touch_edit = 1;
+            *sound = 1;
+            return 0;
+        }
         int step = pressed & HB_RIGHT ? 1 : pressed & HB_LEFT ? -1 : 0;
-        if (!step) return 1;
+        if (hb->row == HB_ROW_SCREEN && step) {   // the screen modes: left and right, stopping at the ends
+            if (hb->screen_mode + step >= 0 && hb->screen_mode + step < HB_SCREEN_N) {
+                hb->screen_mode += step;
+                hb->changed = 1;
+                *sound = 0;
+            }
+            return 1;
+        }
+        if (!step || hb->row == HB_ROW_TOUCH) return 1;   // Touch Controls has no left / right
         int *size = hb->row == HB_ROW_HUD ? &hb->hud_size : hb->row == HB_ROW_TEXT ? &hb->text_size : NULL;
         if (size) {   // the sizes: left smaller, right bigger, stopping at the ends
             int n = hb->row == HB_ROW_HUD ? HB_HUD_N : HB_TEXT_N;
@@ -552,10 +565,11 @@ static void settings_page(DrawList *out, Art *a, float k, const HelpBook *hb, fl
     float mx, my, bw;
     book_middle(a, &mx, &my, &bw);
     static const char *keys[] = {"help.settings.music",      "help.settings.sfx",     "help.settings.autopotion",
-                                 "help.settings.itemswitch", "help.settings.hudsize", "help.settings.textsize",
-                                 "help.settings.fresh"};
-    static const char *fb[] = {"Music Volume", "SFX Volume",     "Auto Potion", "Item Switch",
-                               "HUD Size",     "Menu Text Size", "FRESH Look"};
+                                 "help.settings.itemswitch", "help.settings.screen",  "help.settings.touch",
+                                 "help.settings.hudsize",    "help.settings.textsize", "help.settings.fresh"};
+    static const char *fb[] = {"Music Volume", "SFX Volume",      "Auto Potion", "Item Switch",
+                               "Screen",       "Touch Controls", "HUD Size",    "Menu Text Size",
+                               "FRESH Look"};
     float sc = place_scale(a);
     int rows = settings_rows(hb);
     float gap = 18 * sc, ls = 26 * sc;   // between the two columns; the words' size
@@ -599,6 +613,16 @@ static void settings_page(DrawList *out, Art *a, float k, const HelpBook *hb, fl
                                                   "help.settings.switch.rear", "help.settings.switch.both"};
             static const char *sf[HB_SWITCH_N] = {"Right Stick", "Front Touch", "Rear Touch", "Front + Rear Touch"};
             v = words(sk[hb->item_switch], sf[hb->item_switch]);
+        } else if (r == HB_ROW_SCREEN) {
+            static const char *sk[HB_SCREEN_N] = {"help.settings.screen.device", "help.settings.screen.16_9",
+                                                  "help.settings.screen.4_3"};
+            static const char *sf[HB_SCREEN_N] = {"Device", "16:9", "4:3"};
+            v = words(sk[hb->screen_mode], sf[hb->screen_mode]);
+            first = hb->screen_mode == HB_SCREEN_DEVICE;
+            last = hb->screen_mode == HB_SCREEN_N - 1;
+        } else if (r == HB_ROW_TOUCH) {   // no arrows: Cross opens the editor
+            text(out, k, words("help.settings.touch.edit", "Edit >"), vx, y, ls, 1, c, alpha);
+            continue;
         } else if (r == HB_ROW_HUD) {
             static const char *hk[HB_HUD_N] = {"help.settings.size.small", "help.settings.size.normal",
                                                "help.settings.size.large", "help.settings.size.xlarge"};

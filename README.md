@@ -44,11 +44,21 @@ The data is stored in the app's private folder. Please don't ask for or share ga
 - [ ] Audio (sfx and music): `audio.c` is Vita-only and not ported yet.
 - [x] Touch controls from the player's layout (`core/src/touch_layout.c`): joystick with walk and run, item bar swipes (R2/L2), A, Y, X, DEF, MAG, map, pause. Host tests in `core/tests/`.
 - [x] Touch art: face buttons from the game's own PAUSE.swf clips; joystick, item bar, map and pause from the player's PNGs in `android/app/src/main/assets/touch/`.
-- [ ] Editing the touch layout (move, size, opacity) inside the game's own Help & Options pages. The data model and saved file (`touch.txt`) exist; the editing page does not yet.
-- [ ] Resolution choice (device, 16:9, 4:3) as a row in the game's Settings page. Stored in preferences; no row yet.
+- [~] Editing the touch layout (move, size, opacity) inside the game's own Help & Options pages. Core done: the Settings row "Touch Controls" (`help_book.c`) and the editor (`core/src/touch_editor.c`, host tests in `core/tests/touch_editor_test.c`). Not yet wired: the pause/Help & Options flow (cc-vita `main.c`) isn't running on Android, so the row can't be reached in-game, and the editor isn't drawn.
+- [~] Resolution choice (device, 16:9, 4:3) as a row in the game's Settings page. Core done: the "Screen" row (`help_book.c`, `HB_SCREEN_*` match `ViewMode`). Not yet wired: the pause/Help & Options flow isn't running on Android, and the chosen value isn't saved or applied from the row yet.
 - [ ] Button mapping as in the in-game Controls page; gamepad sticks.
 - [ ] HUD placement on wide screens and the level camera: check that the levels draw the scenery beyond the stage.
 - [ ] Heat shimmer effect (Vita-only shader path, not ported).
+
+## Tests (host, no device)
+
+```
+cd core
+SRCS=$(ls src/*.c | grep -v -e '/main.c$' -e audio.c -e lobby.c -e net.c -e netplay.c -e upnp.c -e trophies.c)
+for t in touch_layout_test view_fit_test touch_editor_test; do
+  gcc -std=gnu11 -O1 -w -Isrc -Ithird_party/libtess2/Include -Ithird_party/stb -o /tmp/$t tests/$t.c $SRCS third_party/libtess2/Source/*.c -lz -lm && /tmp/$t
+done
+```
 
 ## License
 

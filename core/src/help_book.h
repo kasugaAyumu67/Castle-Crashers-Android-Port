@@ -10,13 +10,16 @@
 
 enum { HB_HOWTO, HB_CONTROLS, HB_SETTINGS, HB_ACHIEVEMENTS };   // ACHIEVEMENTS: from Information
 // buttons for help_book_update
-enum { HB_UP = 1, HB_DOWN = 2, HB_LEFT = 4, HB_RIGHT = 8, HB_PREV = 16, HB_NEXT = 32, HB_BACK = 64, HB_RESET = 128 };
+enum { HB_UP = 1, HB_DOWN = 2, HB_LEFT = 4, HB_RIGHT = 8, HB_PREV = 16, HB_NEXT = 32, HB_BACK = 64, HB_RESET = 128, HB_SELECT = 256 };
 #define HB_HOWTO_PAGES 7
 #define HB_VOLUME_STEPS 10
 // Settings' Item Switch: bit 1 the front touch screen, bit 2 the rear pad (left half previous, right next)
 enum { HB_SWITCH_STICK, HB_SWITCH_FRONT, HB_SWITCH_REAR, HB_SWITCH_BOTH, HB_SWITCH_N };
 // Settings' rows, top to bottom (FRESH Look only on the title's, with its files)
-enum { HB_ROW_MUSIC, HB_ROW_SFX, HB_ROW_AUTO_POTION, HB_ROW_ITEM_SWITCH, HB_ROW_HUD, HB_ROW_TEXT, HB_ROW_FRESH };
+enum { HB_ROW_MUSIC, HB_ROW_SFX, HB_ROW_AUTO_POTION, HB_ROW_ITEM_SWITCH, HB_ROW_SCREEN, HB_ROW_TOUCH,
+       HB_ROW_HUD, HB_ROW_TEXT, HB_ROW_FRESH };
+// Settings' Screen: the view modes of view_fit.h (same values as ViewMode)
+enum { HB_SCREEN_DEVICE, HB_SCREEN_16_9, HB_SCREEN_4_3, HB_SCREEN_N };
 // Settings' HUD Size (the players' corners in levels) and Menu Text Size (the pause menu's
 // words): their choices and the scale each draws at
 #define HB_HUD_N 4
@@ -31,6 +34,8 @@ typedef struct {
     int item_switch;           // HB_SWITCH_*: touch that switches items, besides the right stick
     int hud_size;              // 0..HB_HUD_N-1: Small, Normal, Large, Extra Large
     int text_size;             // 0..HB_TEXT_N-1: Normal, Large, Extra Large
+    int screen_mode;           // HB_SCREEN_*: device, 16:9, 4:3 (the app applies it)
+    int touch_edit;            // 1: Touch Controls was chosen; the book closed so the app runs the editor
     int auto_potion;           // 1: a hit that would end you drinks a health potion instead
     int fresh;                 // 1: the PC's redrawn knights and portraits (paint_jr.h); -1: no row (no files)
     int changed;               // the settings or buttons (cc_bind) changed since the book opened
