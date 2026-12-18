@@ -7,6 +7,11 @@
 
 #include "game.h"
 #include "as.h"
+#include "audio.h"
+#include "pause_flow.h"
+#include "pause_menu.h"
+#include "settings_store.h"
+#include "touch_editor.h"
 #include "as_render.h"
 #include "cc_host.h"
 #include "gl_draw.h"
@@ -21,6 +26,7 @@
 #include "touch_layout.h"
 #include "touch_overlay.h"
 
+#include <math.h>
 #include <pthread.h>
 
 #define TICKS_PER_SECOND 30
@@ -53,6 +59,114 @@ static DrawList g_overlay;
 static TouchQuad g_quads[TOUCH_MAX_QUADS];
 static int g_nquads;
 static Movie *g_pause_mv;
+
+// The pause flow (pause_flow.c) and the game's Settings (settings_store.c). The menu opens with
+// Start in a level, on the map or at character select, as the Vita does; the game stands still
+// under it.
+static Settings g_settings;
+static PauseFlow g_pf;
+static char g_settings_path[1024], g_touch_path[1024];
+static unsigned g_prev_pf;          // last frame's menu buttons (PF_*), for the presses
+static int g_pause_select;          // opened at character select: no state for the scripts
+static DrawList g_pause_ui;
+static unsigned g_white;            // 1x1 white texture, for the editor's highlight
+
+static void apply_settings(void) {
+    as_render_hud_scale = hb_hud_scale[g_settings.hud_size];
+    pause_menu_text_scale = hb_text_scale[g_settings.text_size];
+    audio_set_volume(g_settings.volume[0] / (float)HB_VOLUME_STEPS, g_settings.volume[1] / (float)HB_VOLUME_STEPS);
+    g_mode = (ViewMode)g_settings.screen_mode;
+    if (g_vm) cc_set_auto_potion(g_vm, g_settings.auto_potion);
+    if (g_settings.has_buttons) memcpy(cc_bind, g_settings.buttons, sizeof cc_bind);
+}
+
+static void save_settings(void) {
+    if (!settings_save(&g_settings, g_settings_path)) LOGE_("could not write settings.txt\n");
+}
+
+// Sound effects and music for the game's scripts (audio_android.c plays them).
+static void snd_start(AsVm *vm, const char *linkage, float volume, float pan, int loops, const void *owner) {
+    (void)vm;
+    audio_sfx_play(linkage, volume, pan, loops, owner);
+}
+
+static void snd_stop(AsVm *vm, const void *owner) {
+    (void)vm;
+    audio_sfx_stop(owner);
+}
+
+static Movie *find_movie(const char *file) {
+    for (int i = 0; i < g_nmovies; i++)
+        if (strcasecmp(g_movies[i].name, file) == 0) return g_movies[i].m;
+    return NULL;
+}
+
+// Where the game is, as the Vita's main loop asks (main.c's in_level, in_map, in_select).
+static int in_level(AsVm *vm) {
+    int found;
+    AsVal g = as_resolve_path(vm, vm->root, "loader.game.game", &found);
+    return found && g.t == V_OBJ && g.o->type == OBJ_MC;
+}
+
+static int in_loader(AsVm *vm, const char *file) {
+    int found;
+    AsVal l = as_resolve_path(vm, vm->root, "loader", &found);
+    Movie *m = find_movie(file);
+    return found && m && l.t == V_OBJ && l.o->type == OBJ_MC && ((AsMc *)l.o)->movie == m;
+}
+
+static int in_select(AsVm *vm) {
+    int found;
+    AsVal s = as_resolve_path(vm, vm->root, "loader.selectscreen", &found);
+    return found && s.t == V_OBJ && s.o->type == OBJ_MC;
+}
+
+// The pad's buttons (CCB_*) as the menus read them: directions, Cross or Start to accept,
+// Circle to go back, L2 / L1 and R2 to turn pages or switch, Triangle and Square to resize.
+static unsigned menu_bits(uint32_t cc) {
+    unsigned b = 0;
+    if (cc & (CCB_UP | CCB_WALK_UP)) b |= PF_UP;
+    if (cc & (CCB_DOWN | CCB_WALK_DOWN)) b |= PF_DOWN;
+    if (cc & (CCB_LEFT | CCB_WALK_LEFT)) b |= PF_LEFT;
+    if (cc & (CCB_RIGHT | CCB_WALK_RIGHT)) b |= PF_RIGHT;
+    if (cc & (CCB_L2 | CCB_SHIELD)) b |= PF_PREV;
+    if (cc & CCB_R2) b |= PF_NEXT;
+    if (cc & CCB_BACK) b |= PF_BACK;
+    if (cc & (CCB_ACCEPT | CCB_START)) b |= PF_ACCEPT;
+    if (cc & CCB_PUNCH2) b |= PF_BIGGER;
+    if (cc & CCB_PUNCH1) b |= PF_SMALLER;
+    return b;
+}
+
+// Pulls a shape list up or down by dx, dy surface pixels (the menu centred on the surface).
+static void shift_list(DrawList *dl, float dx, float dy) {
+    for (int i = 0; i < dl->n; i++) {
+        dl->items[i].m.tx += dx;
+        dl->items[i].m.ty += dy;
+    }
+}
+
+// The pause menu, its book and the editor's highlight over the frozen game. The menu is drawn at
+// the largest scale that fits the 848x480 stage, centred.
+static void draw_pause(float sw, float sh) {
+    if (g_pf.editing) {
+        int sel = g_pf.ed.sel;
+        float cx, cy, r;
+        touch_geometry(&g_touch_layout, (int)sw, (int)sh, sel, &cx, &cy, &r);
+        gl_draw_quad(g_white, cx - r, cy - r, 2 * r, 2 * r, 0.35f, sw, sh);
+        return;
+    }
+    if (!g_pause_mv) return;
+    float k = fminf(sw / 848.0f, sh / 480.0f);
+    float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
+    render_begin(&g_pause_ui);
+    g_pause_ui.view[2] = sw;
+    g_pause_ui.view[3] = sh;
+    pause_menu_build(&g_pf.m, g_pause_mv, k, &g_pause_ui);
+    if (g_pf.m.page == PG_BOOK && !g_pf.m.book_new) help_book_build(&g_pf.hb, g_pause_mv, k, &g_pause_ui);
+    shift_list(&g_pause_ui, ox, oy);
+    gl_draw_list(&g_pause_ui, sw, sh);
+}
 
 static double now_seconds(void) {
     struct timespec ts;
@@ -139,6 +253,22 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     }
     swf_bitmap_loaded = gl_bitmap_loaded;
     touch_assets_load();
+    {
+        static const unsigned char white[4] = {255, 255, 255, 255};
+        g_white = gl_texture_create(1, 1, white);
+    }
+
+    // Settings: the screen the player last chose wins over the one the app passed in.
+    settings_defaults(&g_settings);
+    g_settings.screen_mode = mode;
+    join(g_settings_path, sizeof g_settings_path, g_paths.save_dir, "settings.txt");
+    settings_load(&g_settings, g_settings_path);
+    memset(&g_pf, 0, sizeof g_pf);
+    g_prev_pf = 0;
+    g_pause_select = 0;
+    if (!audio_init(g_paths.data_dir)) LOGE_("no audio output, the game runs silent\n");
+    cc_music_play = audio_music_play;
+    cc_music_stop = audio_music_stop;
 
     // The game's text table and font. Text is left out without them, as on the Vita.
     char path[1024];
@@ -168,17 +298,19 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     touch_overlay_init(g_pause_mv);
 
     touch_layout_default(&g_touch_layout);
-    join(path, sizeof path, g_paths.save_dir, "touch.txt");
-    touch_layout_load(&g_touch_layout, path);
+    join(g_touch_path, sizeof g_touch_path, g_paths.save_dir, "touch.txt");
+    touch_layout_load(&g_touch_layout, g_touch_path);
     touch_input_reset(&g_touch);
 
     g_vm = as_new(load_movie);
     g_vm->rand_state = (uint32_t)time(NULL) ^ 0x9E3779B9u;
     g_vm->warn = warn_cb;
+    g_vm->sound_start = snd_start;
+    g_vm->sound_stop = snd_stop;
     cc_host_init(g_vm);
     as_render_init(g_vm);
-    cc_set_auto_potion(g_vm, 0);
     cc_fresh_set(0);
+    apply_settings();
 
     join(path, sizeof path, g_paths.save_dir, "save.dat");
     cc_storage_load(path);
@@ -231,6 +363,8 @@ void game_frame(void) {
 
     double now = now_seconds();
     double tick = 1.0 / TICKS_PER_SECOND;
+    float frame_dt = (float)(now - g_last_time);   // real time since the last frame, for the menus
+    if (frame_dt > 0.1f) frame_dt = 0.1f;
     g_acc += now - g_last_time;
     g_last_time = now;
     if (g_acc > MAX_TICKS_PER_FRAME * tick) g_acc = MAX_TICKS_PER_FRAME * tick;   // after a stall, don't run a burst
@@ -239,8 +373,58 @@ void game_frame(void) {
     pthread_mutex_lock(&g_touch_lock);
     uint32_t touch_bits = touch_input_bits(&g_touch, &g_touch_layout, (int)g_surf_w, (int)g_surf_h);
     pthread_mutex_unlock(&g_touch_lock);
+    uint32_t cc = g_buttons | touch_bits;
+    unsigned pf = menu_bits(cc);
+    unsigned pf_pressed = pf & ~g_prev_pf;
+    g_prev_pf = pf;
+
+    // Start opens the pause menu in a level, on the map or at character select (main.c's rule).
+    int just_opened = 0;
+    if (!g_pf.open) {
+        int level = in_level(g_vm);
+        int on_map = !level && in_loader(g_vm, "MAP.swf");
+        int select = !level && !on_map && in_select(g_vm);
+        if ((cc & CCB_START) && (level || on_map || select) &&
+            !as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause")) && (pf_pressed & PF_ACCEPT)) {
+            g_pause_select = select;
+            pause_flow_open(&g_pf, &g_settings, on_map || select);
+            if (!select) cc_set_flash_global(g_vm, "g_nPort1State", as_num(2));
+            just_opened = 1;
+        }
+    }
+    // Start is the menu's while it's a level, the map or character select: the game doesn't see it.
+    uint32_t game_bits = cc;
+    if (in_level(g_vm) || in_loader(g_vm, "MAP.swf") || in_select(g_vm)) game_bits &= ~CCB_START;
+    if (g_pf.open) game_bits = 0;
     memset(cc_keys, 0, sizeof cc_keys);
-    cc_port_keys(1, g_buttons | touch_bits);
+    cc_port_keys(1, game_bits);
+
+    // The menu takes this frame's presses; closing it sets the game's state as the Vita does.
+    if (g_pf.open && !just_opened) {
+        pause_flow_update(&g_pf, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, pf, pf_pressed, frame_dt);
+        if (g_pf.settings_changed) {
+            g_pf.settings_changed = 0;
+            apply_settings();
+            save_settings();
+        }
+        if (g_pf.layout_changed) {
+            g_pf.layout_changed = 0;
+            if (!touch_layout_save(&g_touch_layout, g_touch_path)) LOGE_("could not write touch.txt\n");
+        }
+        if (g_pf.sound >= 0)
+            audio_sfx_play(g_pf.sound == 0 ? "sound_toggle_b.wav" : "sound_player_select.wav", 1, 0, 0, &g_pf);
+        if (!g_pf.open) {
+            if (g_pf.result == PFR_TO_TITLE) {
+                // The title is the game's first scene: start it again, as game_start does.
+                g_vm->root = as_mc_new(g_vm, g_start, &g_start->root, NULL, 0);
+                cc_loading_attach(g_vm);
+            } else if (!g_pause_select) {   // at character select the scripts aren't told
+                cc_set_flash_global(g_vm, "g_nPort1State",
+                                    as_num(g_pf.result == PFR_TO_MAP ? 3 : 1));   // 3: back to the map
+            }
+        }
+    }
+    if (g_pf.open) g_acc = 0;   // the game stands still under the menu, with no burst after it
 
     int ticked = 0;
     while (g_acc >= tick) {
@@ -287,7 +471,8 @@ void game_frame(void) {
     gl_draw_list(&g_vb, g_surf_w, g_surf_h);
     glDisable(GL_SCISSOR_TEST);
 
-    // The touch controls over the whole surface, not clipped to the game's box.
+    // The menu over the frozen game, then the touch controls over the whole surface.
+    if (g_pf.open) draw_pause(g_surf_w, g_surf_h);
     pthread_mutex_lock(&g_touch_lock);
     touch_overlay_build(&g_touch_layout, &g_touch, (int)g_surf_w, (int)g_surf_h, &g_overlay, g_quads, &g_nquads);
     pthread_mutex_unlock(&g_touch_lock);
@@ -300,6 +485,7 @@ void game_frame(void) {
 
 void game_stop(void) {
     if (!g_ready) return;
+    audio_shutdown();
     char path[1024];
     join(path, sizeof path, g_paths.save_dir, "save.dat");
     cc_storage_save(path);   // achievements are written as they unlock (cc_achievements_load's path)

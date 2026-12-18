@@ -70,10 +70,12 @@ public class GameActivity extends Activity {
     protected void onResume() {
         super.onResume();
         view.onResume();
+        AudioBridge.resumeAll();
     }
 
     @Override
     protected void onPause() {
+        AudioBridge.pauseAll();
         view.onPause();
         super.onPause();
     }

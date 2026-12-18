@@ -39,14 +39,14 @@ The data is stored in the app's private folder. Please don't ask for or share ga
 - [x] Screen modes in the math: device, 16:9, 4:3.
 - [x] Game loop as on the Vita (`game.c`): loads MAIN.swf, ticks at 30 a second, draws each frame.
 - [x] OpenGL ES 3 renderer with stencil masks and tinted textures (`gl_draw.c`), syntax-checked against the Khronos headers.
-- [ ] Verified on a device: nothing has been run on a phone yet. Needs a test with the player's data.
-- [ ] Mode switch in the game's own options page (16:9 and 4:3 are read from settings, no UI yet).
-- [ ] Audio (sfx and music): `audio.c` is Vita-only and not ported yet.
+- [ ] Verified on a device: nothing has been run on a phone yet (host tests and syntax checks only). Needs a test with the player's data.
+- [x] Audio (sfx and music): `audio_android.c` implements the Vita's `audio.h` through JNI; `AudioBridge.java` plays the player's MP3s with SoundPool (effects) and MediaPlayer (music). Not run on a device yet.
 - [x] Touch controls from the player's layout (`core/src/touch_layout.c`): joystick with walk and run, item bar swipes (R2/L2), A, Y, X, DEF, MAG, map, pause. Host tests in `core/tests/`.
 - [x] Touch art: face buttons from the game's own PAUSE.swf clips; joystick, item bar, map and pause from the player's PNGs in `android/app/src/main/assets/touch/`.
-- [~] Editing the touch layout (move, size, opacity) inside the game's own Help & Options pages. Core done: the Settings row "Touch Controls" (`help_book.c`) and the editor (`core/src/touch_editor.c`, host tests in `core/tests/touch_editor_test.c`). Not yet wired: the pause/Help & Options flow (cc-vita `main.c`) isn't running on Android, so the row can't be reached in-game, and the editor isn't drawn.
-- [~] Resolution choice (device, 16:9, 4:3) as a row in the game's Settings page. Core done: the "Screen" row (`help_book.c`, `HB_SCREEN_*` match `ViewMode`). Not yet wired: the pause/Help & Options flow isn't running on Android, and the chosen value isn't saved or applied from the row yet.
-- [ ] Button mapping as in the in-game Controls page; gamepad sticks.
+- [x] Editing the touch layout (move, size, opacity) inside the game's own Help & Options: Settings > Touch Controls opens the editor (`core/src/touch_editor.c`); the layout is saved to `touch.txt`. The editor's highlight is drawn; the controls are the touch buttons themselves. Not run on a device yet.
+- [x] Resolution choice (device, 16:9, 4:3) as the "Screen" row in the game's Settings page, applied at once and kept in `settings.txt`. Not run on a device yet.
+- [~] Button mapping: the Controls page is reachable in the pause menu and its layout is saved in `settings.txt`. Not verified that it remaps the touch and gamepad inputs; gamepad sticks not done.
+- [ ] Current item icon in the item bubble (the item art's place in the game's files is not known yet).
 - [ ] HUD placement on wide screens and the level camera: check that the levels draw the scenery beyond the stage.
 - [ ] Heat shimmer effect (Vita-only shader path, not ported).
 
@@ -55,7 +55,7 @@ The data is stored in the app's private folder. Please don't ask for or share ga
 ```
 cd core
 SRCS=$(ls src/*.c | grep -v -e '/main.c$' -e audio.c -e lobby.c -e net.c -e netplay.c -e upnp.c -e trophies.c)
-for t in touch_layout_test view_fit_test touch_editor_test; do
+for t in touch_layout_test view_fit_test touch_editor_test pause_flow_test; do
   gcc -std=gnu11 -O1 -w -Isrc -Ithird_party/libtess2/Include -Ithird_party/stb -o /tmp/$t tests/$t.c $SRCS third_party/libtess2/Source/*.c -lz -lm && /tmp/$t
 done
 ```
