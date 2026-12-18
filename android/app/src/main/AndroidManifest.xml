@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:label="Castle Crashers"
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:supportsRtl="false">
+
+        <!-- Importer: runs on first launch, then whenever the player asks for it. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:resizeableActivity="true"
+            android:maxAspectRatio="4.0">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The game. Allows ultrawide (up to 4:1) so the stage is not letterboxed by the system. -->
+        <activity
+            android:name=".GameActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+            android:resizeableActivity="true"
+            android:maxAspectRatio="4.0" />
+    </application>
+
+</manifest>

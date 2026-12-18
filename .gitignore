@@ -1,0 +1,32 @@
+# Game data belongs to the player. Never commit it.
+# (The importer reads game/, levels/, fonts/, sfx/, music/, strings_*.txt from the player's zip.)
+*.swf
+*.pak
+*.xma
+*.dds
+*.fnt
+*.zip
+*.mp3
+*.ogg
+strings_*.txt
+CastleCrashers/
+save.dat
+settings.txt
+achievements.dat
+
+# Signing and local config
+*.jks
+*.keystore
+local.properties
+keystore.properties
+
+# Build output
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/.externalNativeBuild/
+android/.cxx/
+build/
+cmake-build-*/
+.DS_Store
