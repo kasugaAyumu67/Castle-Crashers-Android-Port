@@ -7,7 +7,7 @@ void settings_defaults(Settings *s) {
     memset(s, 0, sizeof *s);
     s->volume[0] = s->volume[1] = HB_VOLUME_STEPS;
     s->hud_size = HB_HUD_NORMAL;
-    s->screen_mode = HB_SCREEN_DEVICE;
+    s->screen_mode = HB_SCREEN_DEVICE;   // ultrawide: the whole screen, nothing stretched
     for (int a = 0; a < CC_ACTIONS; a++) s->buttons[a] = a;
 }
 

@@ -102,7 +102,7 @@ static void test_settings_rows(void) {
     // Screen row: left and right go through device, 16:9, 4:3 and stop at the ends.
     help_book_open(&hb, HB_SETTINGS, 10, 10, 0, -1);
     hb.row = HB_ROW_SCREEN;
-    CHECK(hb.screen_mode == HB_SCREEN_DEVICE, "screen: starts on Device");
+    CHECK(hb.screen_mode == HB_SCREEN_DEVICE, "screen: starts on Ultrawide");
     help_book_update(&hb, HB_RIGHT, 0.016f, &sound);
     CHECK(hb.screen_mode == HB_SCREEN_16_9 && hb.changed, "screen: right goes to 16:9 and marks a change");
     help_book_update(&hb, HB_RIGHT, 0.016f, &sound);

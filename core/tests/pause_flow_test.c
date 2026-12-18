@@ -24,6 +24,7 @@ static void test_settings_store(void) {
     const char *path = "/tmp/settings_store_test.txt";
     Settings a, b;
     settings_defaults(&a);
+    CHECK(a.screen_mode == HB_SCREEN_DEVICE, "default: the screen is ultrawide");
     CHECK(!settings_load(&b, "/tmp/definitely_missing_settings.txt"), "store: a missing file loads nothing");
     a.volume[0] = 4;
     a.volume[1] = 7;

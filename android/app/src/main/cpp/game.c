@@ -259,8 +259,8 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     }
 
     // Settings: the screen the player last chose wins over the one the app passed in.
-    settings_defaults(&g_settings);
-    g_settings.screen_mode = mode;
+    settings_defaults(&g_settings);     // screen: ultrawide (HB_SCREEN_DEVICE) unless the player chose another
+    (void)mode;                         // the app's preference is not used; the default is ultrawide
     join(g_settings_path, sizeof g_settings_path, g_paths.save_dir, "settings.txt");
     settings_load(&g_settings, g_settings_path);
     memset(&g_pf, 0, sizeof g_pf);

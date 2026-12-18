@@ -616,7 +616,7 @@ static void settings_page(DrawList *out, Art *a, float k, const HelpBook *hb, fl
         } else if (r == HB_ROW_SCREEN) {
             static const char *sk[HB_SCREEN_N] = {"help.settings.screen.device", "help.settings.screen.16_9",
                                                   "help.settings.screen.4_3"};
-            static const char *sf[HB_SCREEN_N] = {"Device", "16:9", "4:3"};
+            static const char *sf[HB_SCREEN_N] = {"Ultrawide", "16:9", "4:3"};
             v = words(sk[hb->screen_mode], sf[hb->screen_mode]);
             first = hb->screen_mode == HB_SCREEN_DEVICE;
             last = hb->screen_mode == HB_SCREEN_N - 1;
