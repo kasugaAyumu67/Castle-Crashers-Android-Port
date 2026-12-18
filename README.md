@@ -33,15 +33,19 @@ The data is stored in the app's private folder. Please don't ask for or share ga
 
 ## Status
 
-- [x] Core copied from cc-vita and building (host link needs only zlib).
+- [x] Core copied from cc-vita, building on the host (link needs only zlib).
 - [x] Android project, JNI bridge, zip importer, first-run screen.
-- [x] Game activity reads the stage size from the player's `MAIN.swf`.
-- [ ] Renderer on OpenGL ES (draw lists from `core/src/render.c`).
-- [ ] Ultrawide without stretching: the stage keeps its height and shows more scenery on the sides.
-- [ ] Resolution modes: device, 16:9, 4:3.
-- [ ] Audio (sfx and music) on Android.
-- [ ] Editable touch controls (size, opacity, position), using the layout art.
-- [ ] Button mapping as in the in-game Controls page.
+- [x] Ultrawide without stretching: the stage keeps its height, extra width shows the level (`core/src/view_fit.c`, host test in `core/tests/`).
+- [x] Screen modes in the math: device, 16:9, 4:3.
+- [x] Game loop as on the Vita (`game.c`): loads MAIN.swf, ticks at 30 a second, draws each frame.
+- [x] OpenGL ES 3 renderer with stencil masks and tinted textures (`gl_draw.c`), syntax-checked against the Khronos headers.
+- [ ] Verified on a device: nothing has been run on a phone yet. Needs a test with the player's data.
+- [ ] Mode switch in the game's own options page (16:9 and 4:3 are read from settings, no UI yet).
+- [ ] Audio (sfx and music): `audio.c` is Vita-only and not ported yet.
+- [ ] Editable touch controls (size, opacity, position) using the layout art.
+- [ ] Button mapping as in the in-game Controls page; gamepad sticks.
+- [ ] HUD placement on wide screens and the level camera: check that the levels draw the scenery beyond the stage.
+- [ ] Heat shimmer effect (Vita-only shader path, not ported).
 
 ## License
 

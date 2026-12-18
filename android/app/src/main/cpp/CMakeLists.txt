@@ -14,6 +14,8 @@ file(GLOB TESS_SOURCES "${TESS_DIR}/Source/*.c")
 
 add_library(ccandroid SHARED
     cc_android.c
+    game.c
+    gl_draw.c
     ${CORE_SOURCES}
     ${TESS_SOURCES}
 )
@@ -28,4 +30,4 @@ target_compile_definitions(ccandroid PRIVATE CC_ANDROID=1)
 target_compile_options(ccandroid PRIVATE -Wno-unused-parameter -Wno-sign-compare -Wno-unused-variable)
 
 # z: the SWF loader inflates zlib-compressed tags (uncompress).
-target_link_libraries(ccandroid android log z m)
+target_link_libraries(ccandroid android log z m GLESv3)
