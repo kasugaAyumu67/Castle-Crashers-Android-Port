@@ -399,6 +399,22 @@ static void set_num(AsVm *vm, AsMc *mc, const char *k, double v) {
     if (mc) as_set(vm, as_objv(&mc->obj), as_atom(vm, k), as_num(v));
 }
 
+// Puts a menu button (and its label) into slot k under Local Game. Was a nested
+// function; it reads the Local Game bounds lb and writes item_w.
+static void place_menu_button(AsVm *vm, AsMc *local, const float lb[4], AsMc *b, AsMc *label, int k, int item) {
+    float ob[4];
+    render_mc_bounds(b, b->m, ob);
+    double dy = local->m.ty / 20 + 57 * k - b->m.ty / 20;
+    double dx = lb[2] > lb[0] && ob[2] > ob[0] ? (lb[0] - ob[0]) / 20 : 0;
+    set_num(vm, b, "_y", b->m.ty / 20 + dy);
+    set_num(vm, b, "_x", b->m.tx / 20 + dx);
+    if (lb[2] > lb[0] && ob[2] > ob[0]) item_w[item] = 100 * (lb[2] - lb[0]) / (ob[2] - ob[0]);
+    if (label) {
+        set_num(vm, label, "_y", label->m.ty / 20 + dy);
+        set_num(vm, label, "_x", label->m.tx / 20 + dx);
+    }
+}
+
 static AsMc *panel_path(AsVm *vm, AsMc *panel, const char *path) {
     int found;
     AsVal v = as_resolve_path(vm, panel, path, &found);
@@ -458,22 +474,9 @@ AsMc *cc_menu_attach(AsVm *vm, float x, float y) {
         render_mc_bounds(local, local->m, lb);
         // a button (and its label) into slot k under Local Game (57 px apart), in line with its
         // left edge and as wide (Help & Options' art is a little narrower)
-        void place(AsMc *b, AsMc *label, int k, int item) {
-            float ob[4];
-            render_mc_bounds(b, b->m, ob);
-            double dy = local->m.ty / 20 + 57 * k - b->m.ty / 20;
-            double dx = lb[2] > lb[0] && ob[2] > ob[0] ? (lb[0] - ob[0]) / 20 : 0;
-            set_num(vm, b, "_y", b->m.ty / 20 + dy);
-            set_num(vm, b, "_x", b->m.tx / 20 + dx);
-            if (lb[2] > lb[0] && ob[2] > ob[0]) item_w[item] = 100 * (lb[2] - lb[0]) / (ob[2] - ob[0]);
-            if (label) {
-                set_num(vm, label, "_y", label->m.ty / 20 + dy);
-                set_num(vm, label, "_x", label->m.tx / 20 + dx);
-            }
-        }
         int k = 1;
-        if (wifi) place(wifi, twifi, k++, CC_MENU_WIFI);
-        place(opt, topt, k, CC_MENU_OPTIONS);
+        if (wifi) place_menu_button(vm, local, lb, wifi, twifi, k++, CC_MENU_WIFI);
+        place_menu_button(vm, local, lb, opt, topt, k, CC_MENU_OPTIONS);
         if (tile) {
             // Quit is the power button at the bottom left, as on the newer menu: its button
             // stays as the place (hidden) and the tile is drawn there (cc_menu_power_button)
