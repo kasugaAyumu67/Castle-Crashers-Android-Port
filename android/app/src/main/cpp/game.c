@@ -188,6 +188,41 @@ static void glog(const char *fmt, ...) {
     fflush(g_log);
 }
 
+// Item icon discovery: on each level start the game's own HUD and player clips are written to
+// game_log.txt (names, frame counts) with the equipped item (equippeditem) of each. The icon for
+// the touch bubble comes from the player's own copy of the game, and these names say where its clip is.
+static int g_item_dumped;
+
+static AsMc *mc_at(AsVm *vm, const char *path) {
+    int found;
+    AsVal v = as_resolve_path(vm, vm->root, path, &found);
+    return found && v.t == V_OBJ && v.o->type == OBJ_MC ? (AsMc *)v.o : NULL;
+}
+
+static void dump_clips(AsMc *mc, int depth, int max_depth) {
+    if (!mc || depth >= max_depth) return;
+    for (int i = 0; i < mc->ndisp; i++) {
+        AsMc *c = mc->disp[i].mc;
+        if (mc->disp[i].kind != DISP_MC || !c) continue;
+        glog("%*s- %s frames=%d frame=%d visible=%d", depth * 2, "", c->name ? c->name->s : "(unnamed)",
+             c->def ? (int)c->def->nframes : -1, c->frame, (int)c->visible);
+        dump_clips(c, depth + 1, max_depth);
+    }
+}
+
+static void dump_equipped(AsVm *vm) {
+    static const char *HOLDERS[] = {"hud1", "hud2", "loader.game.game.p1", "loader.game.game.p2",
+                                    "loader.game.game.p3", "loader.game.game.p4"};
+    for (int i = 0; i < (int)(sizeof HOLDERS / sizeof *HOLDERS); i++) {
+        int found;
+        AsVal v = as_resolve_path(vm, vm->root, HOLDERS[i], &found);
+        if (!found || v.t != V_OBJ) continue;
+        AsVal e = as_get(vm, v, as_atom(vm, "equippeditem"));
+        if (e.t == V_NUM) glog("equipped: %s.equippeditem = %g", HOLDERS[i], e.n);
+        else glog("equipped: %s.equippeditem not a number (type %d)", HOLDERS[i], (int)e.t);
+    }
+}
+
 static double now_seconds(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -490,11 +525,25 @@ void game_frame(void) {
     }
     if (g_pf.open) g_acc = 0;   // the game stands still under the menu, with no burst after it
 
+    // Once per level start: the HUD and player clips, for the item icon (see dump_clips).
+    if (in_level(g_vm)) {
+        if (!g_item_dumped) {
+            g_item_dumped = 1;
+            glog("--- level start: HUD and player clips ---");
+            dump_clips(mc_at(g_vm, "hud1"), 0, 3);
+            dump_clips(mc_at(g_vm, "loader.game.game"), 0, 2);
+            dump_equipped(g_vm);
+        }
+    } else {
+        g_item_dumped = 0;
+    }
+
     // Every two seconds: where the game is and what it is waiting for.
     if (now >= g_next_heartbeat) {
         g_next_heartbeat = now + 2.0;
         int lvl = in_level(g_vm), mp = in_loader(g_vm, "MAP.swf"), sel = in_select(g_vm);
         int nopause = as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause"));
+        if (lvl) dump_equipped(g_vm);
         glog("heartbeat: ticks=%d buttons=0x%x touch=0x%x paused=%d level=%d map=%d select=%d nopause=%d root=%p",
              g_ticks, (unsigned)g_buttons, (unsigned)touch_bits, g_pf.open, lvl, mp, sel, nopause, (void *)g_vm->root);
     }

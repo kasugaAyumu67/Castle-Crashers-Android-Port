@@ -54,7 +54,7 @@ The data is stored in the app's private folder. Please don't ask for or share ga
 - [x] Editing the touch layout (move, size, opacity) inside the game's own Help & Options: Settings > Touch Controls opens the editor (`core/src/touch_editor.c`); the layout is saved to `touch.txt`. The editor's highlight is drawn; the controls are the touch buttons themselves. Not run on a device yet.
 - [x] Resolution choice (ultrawide by default, 16:9, 4:3) as the "Screen" row in the game's Settings page, applied at once and kept in `settings.txt`. Not run on a device yet.
 - [~] Button mapping: the Controls page is reachable in the pause menu and its layout is saved in `settings.txt`. Not verified that it remaps the touch and gamepad inputs; gamepad sticks not done.
-- [ ] Current item icon in the item bubble (the item art's place in the game's files is not known yet).
+- [~] Current item icon in the item bubble, from the player's own copy of the game. Not drawn yet: each level start writes the HUD and player clips with their `equippeditem` to `game_log.txt` (`--- level start` and `equipped:` lines); the icon's clip name comes from that log.
 - [ ] HUD placement on wide screens and the level camera: check that the levels draw the scenery beyond the stage.
 - [ ] Heat shimmer effect (Vita-only shader path, not ported).
 
