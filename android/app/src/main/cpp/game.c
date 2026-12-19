@@ -469,6 +469,11 @@ void game_frame(void) {
     uint32_t touch_bits = touch_input_bits(&g_touch, &g_touch_layout, (int)g_surf_w, (int)g_surf_h);
     pthread_mutex_unlock(&g_touch_lock);
     uint32_t cc = g_buttons | touch_bits;
+    static uint32_t last_touch_bits;     // log each change of the touch buttons, as game_set_buttons does
+    if (touch_bits != last_touch_bits) {
+        last_touch_bits = touch_bits;
+        glog("touch 0x%x (paused=%d)", (unsigned)touch_bits, g_pf.open);
+    }
     unsigned pf = menu_bits(cc);
     unsigned pf_pressed = pf & ~g_prev_pf;
     g_prev_pf = pf;

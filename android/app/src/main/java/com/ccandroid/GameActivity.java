@@ -1,10 +1,14 @@
 package com.ccandroid;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -16,6 +20,10 @@ import android.view.WindowManager;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
@@ -43,6 +51,39 @@ public class GameActivity extends Activity {
         view.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         setContentView(view);
         hideSystemBars();
+    }
+
+    /**
+     * Copies the game's log (saves/game_log.txt, in the app's private folder) to Downloads as
+     * cc_game_log.txt, so it can be opened from the file manager. Needs Android 10 or later; the
+     * copy is replaced each time, and it runs when the game is left (pause or close).
+     */
+    private void exportLog() {
+        File log = new File(new File(getFilesDir(), "saves"), "game_log.txt");
+        if (!log.isFile() || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        ContentResolver cr = getContentResolver();
+        String name = "cc_game_log.txt";
+        try {
+            cr.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {name});
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return;
+            try (InputStream in = new FileInputStream(log); OutputStream out = cr.openOutputStream(uri)) {
+                if (out == null) return;
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            cr.update(uri, done, null, null);
+        } catch (IOException e) {
+            Log.e(TAG, "No se pudo copiar el log a Descargas", e);
+        }
     }
 
     /** Every finger goes to the native touch controls, which decide what it presses (touch_layout.c). */
@@ -108,6 +149,7 @@ public class GameActivity extends Activity {
 
     @Override
     protected void onPause() {
+        exportLog();
         AudioBridge.pauseAll();
         view.onPause();
         super.onPause();
@@ -115,6 +157,7 @@ public class GameActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        exportLog();
         if (started) {
             view.queueEvent(NativeCore::gameStop);
         }
