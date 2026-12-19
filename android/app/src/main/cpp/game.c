@@ -327,6 +327,72 @@ static void clear_surface(void) {
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 }
 
+// ---- Scenes: the title comes first. MENU.swf is the root of the title (castle.exe's front end, which
+// MAIN.swf expects to run before any level). Local Game opens the mode menu; Castle Crashers loads
+// MAIN.swf, and from there the scripts take over (the character select the log already reaches).
+// The title's own helpers are in cc_native.c (cc_menu_attach, cc_modemenu_attach).
+enum { SCENE_TITLE, SCENE_MODES, SCENE_GAME };
+static int g_scene = SCENE_GAME;
+static Movie *g_menu;            // MENU.swf, the title's file
+static AsMc *g_panel, *g_modes;  // the title's panel and the mode menu, while they are up
+static int g_title_item;         // 0 Local Game, 1 Options, 2 Quit (CC_MENU_PLAY..CC_MENU_QUIT)
+static int g_mode_item;          // 0 Castle Crashers (the only mode in this build)
+
+// Where the panels stand, in stage pixels. Not measured on a device yet: check the title on the phone
+// and change these two pairs.
+#define TITLE_X 0.0f
+#define TITLE_Y 0.0f
+#define MODES_X 0.0f
+#define MODES_Y 0.0f
+
+static Movie *scene_movie(void) { return g_scene == SCENE_GAME ? g_start : g_menu; }
+
+static void title_show(void) {
+    g_scene = SCENE_TITLE;
+    g_modes = NULL;
+    g_vm->root = as_mc_new(g_vm, g_menu, &g_menu->root, NULL, 0);
+    cc_native_root_functions(g_vm, &g_vm->root->obj);
+    g_panel = cc_menu_attach(g_vm, TITLE_X, TITLE_Y);
+    g_title_item = 0;
+    if (g_panel) cc_menu_highlight(g_vm, g_panel, 0);
+    glog("title: %s", g_panel ? "panel up" : "panel missing (buttonchoices not in MENU.swf)");
+}
+
+static void game_begin(void) {
+    g_scene = SCENE_GAME;
+    g_panel = NULL;
+    g_modes = NULL;
+    g_vm->root = as_mc_new(g_vm, g_start, &g_start->root, NULL, 0);
+    cc_loading_attach(g_vm);
+    glog("scene: MAIN.swf started");
+}
+
+// The title's buttons: the menu bits from this frame (PF_*), once per press.
+static void title_input(unsigned pressed) {
+    if (g_scene == SCENE_TITLE && g_panel) {
+        if (pressed & PF_UP) { g_title_item = (g_title_item + 2) % 3; cc_menu_highlight(g_vm, g_panel, g_title_item); }
+        if (pressed & PF_DOWN) { g_title_item = (g_title_item + 1) % 3; cc_menu_highlight(g_vm, g_panel, g_title_item); }
+        if (pressed & PF_ACCEPT) {
+            if (g_title_item == CC_MENU_PLAY) {
+                g_modes = cc_modemenu_attach(g_vm, MODES_X, MODES_Y);
+                g_mode_item = 0;
+                g_scene = SCENE_MODES;
+                glog("title: Local Game -> mode menu %s", g_modes ? "up" : "missing (modemenu not in MENU.swf)");
+            } else {
+                glog("title: item %d has no action in this build", g_title_item);
+            }
+        }
+    } else if (g_scene == SCENE_MODES) {
+        if (pressed & PF_BACK) { title_show(); return; }
+        if (pressed & PF_UP) { int from = g_mode_item; g_mode_item = (g_mode_item + CC_MODE_ITEMS - 1) % CC_MODE_ITEMS; cc_modemenu_point(g_vm, g_modes, from, g_mode_item); }
+        if (pressed & PF_DOWN) { int from = g_mode_item; g_mode_item = (g_mode_item + 1) % CC_MODE_ITEMS; cc_modemenu_point(g_vm, g_modes, from, g_mode_item); }
+        if (pressed & PF_ACCEPT) {
+            if (g_mode_item == 0) game_begin();
+            else glog("mode: item %d has no action in this build", g_mode_item);
+        }
+    }
+}
+
 int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h) {
     g_paths = *paths;
     setenv("AS_CALLS", "1", 1);   // trace the script calls (see warn_cb); must be set before the VM reads it
@@ -393,15 +459,15 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     touch_overlay_init(g_pause_mv);
 
     // The title's file: its exported symbols (the menu's clips and buttons), for the title work.
-    Movie *menu = load_movie(NULL, "MENU.swf");
-    if (menu) {
+    g_menu = load_movie(NULL, "MENU.swf");
+    if (g_menu) {
         glog("MENU.swf exports:");
         for (int c = 0; c < 65536; c++) {
-            if (menu->chars[c].export && menu->names[menu->chars[c].export])
-                glog("  export %s type=%d", menu->names[menu->chars[c].export], (int)menu->chars[c].type);
+            if (g_menu->chars[c].export && g_menu->names[g_menu->chars[c].export])
+                glog("  export %s type=%d", g_menu->names[g_menu->chars[c].export], (int)g_menu->chars[c].type);
         }
     } else {
-        glog("MENU.swf missing (the title needs it)");
+        glog("MENU.swf missing (the title needs it): going straight to MAIN.swf");
     }
 
     touch_layout_default(&g_touch_layout);
@@ -424,8 +490,13 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     join(path, sizeof path, g_paths.save_dir, "achievements.dat");
     cc_achievements_load(path);
 
-    g_vm->root = as_mc_new(g_vm, g_start, &g_start->root, NULL, 0);
-    cc_loading_attach(g_vm);
+    if (g_menu) {
+        title_show();
+    } else {
+        g_scene = SCENE_GAME;
+        g_vm->root = as_mc_new(g_vm, g_start, &g_start->root, NULL, 0);
+        cc_loading_attach(g_vm);
+    }
 
     g_last_time = now_seconds();
     g_acc = 0;
@@ -497,6 +568,7 @@ void game_frame(void) {
     unsigned pf = menu_bits(cc);
     unsigned pf_pressed = pf & ~g_prev_pf;
     g_prev_pf = pf;
+    if (g_scene != SCENE_GAME) title_input(pf_pressed);
 
     // Start (the pause button) and Select (the map button) open the pause menu on the press, once
     // per press: the edge, not the hold. In a level the menu offers Exit To Map, and the map button
@@ -504,13 +576,13 @@ void game_frame(void) {
     int just_opened = 0;
     uint32_t edge = cc & ~g_prev_cc;
     g_prev_cc = cc;
-    if (edge & (BIT(CCB_START) | BIT(CCB_SELECT))) {
+    if (g_scene == SCENE_GAME && (edge & (BIT(CCB_START) | BIT(CCB_SELECT)))) {
         glog("press start=%d select=%d paused=%d level=%d map=%d select_screen=%d nopause=%d",
              (edge & BIT(CCB_START)) != 0, (edge & BIT(CCB_SELECT)) != 0, g_pf.open, in_level(g_vm),
              in_loader(g_vm, "MAP.swf"), in_select(g_vm),
              as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause")));
     }
-    if (!g_pf.open && (edge & (BIT(CCB_START) | BIT(CCB_SELECT))) &&
+    if (g_scene == SCENE_GAME && !g_pf.open && (edge & (BIT(CCB_START) | BIT(CCB_SELECT))) &&
         !as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause"))) {
         int level = in_level(g_vm);
         int on_map = !level && in_loader(g_vm, "MAP.swf");
@@ -546,9 +618,9 @@ void game_frame(void) {
             audio_sfx_play(g_pf.sound == 0 ? "sound_toggle_b.wav" : "sound_player_select.wav", 1, 0, 0, &g_pf);
         if (!g_pf.open) {
             if (g_pf.result == PFR_TO_TITLE) {
-                // The title is the game's first scene: start it again, as game_start does.
-                g_vm->root = as_mc_new(g_vm, g_start, &g_start->root, NULL, 0);
-                cc_loading_attach(g_vm);
+                // Back to the title, as at start (MENU.swf); MAIN.swf starts again from Local Game.
+                if (g_menu) title_show();
+                else { g_vm->root = as_mc_new(g_vm, g_start, &g_start->root, NULL, 0); cc_loading_attach(g_vm); }
             } else if (!g_pause_select) {   // at character select the scripts aren't told
                 cc_set_flash_global(g_vm, "g_nPort1State",
                                     as_num(g_pf.result == PFR_TO_MAP ? 3 : 1));   // 3: back to the map
@@ -617,13 +689,14 @@ void game_frame(void) {
     }
 
     // The stage fills the view's height and keeps its proportions (view_fit.h).
-    ViewFit v = view_fit(g_surf_w, g_surf_h, (float)g_start->stage_w, (float)g_start->stage_h, g_mode);
+    Movie *sm = scene_movie();
+    ViewFit v = view_fit(g_surf_w, g_surf_h, (float)sm->stage_w, (float)sm->stage_h, g_mode);
     clear_surface();
 
     // Draw only inside the game's box, so a 16:9 or 4:3 frame keeps black bars around it.
     glEnable(GL_SCISSOR_TEST);
     glScissor((GLint)v.box_x, (GLint)(g_surf_h - v.box_y - v.box_h), (GLsizei)v.box_w, (GLsizei)v.box_h);
-    glClearColor(g_start->bg[0] / 255.0f, g_start->bg[1] / 255.0f, g_start->bg[2] / 255.0f, 1);
+    glClearColor(sm->bg[0] / 255.0f, sm->bg[1] / 255.0f, sm->bg[2] / 255.0f, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
     // Twips (20 per pixel) to surface pixels: scale, then the stage origin.
