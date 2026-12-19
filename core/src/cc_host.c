@@ -1261,6 +1261,7 @@ void cc_host_init(AsVm *vm) {
     as_def_fn(vm, g, "RichPresence", ret_undef);       // platform presence text
     as_def_fn(vm, g, "UnlockAchievement", unlock_achievement);
     as_def_fn(vm, g, "VibrateController", ret_undef);  // the Vita has no rumble
+    as_def_fn(vm, g, "ResetControllerLEDs", ret_undef);  // no controller lights on a phone (the select screen calls it every frame)
     as_def_fn(vm, g, "HiFps_SetEnabled", ret_undef);
     as_def_fn(vm, g, "HiFps_Loop", ret_undef);
     as_def_fn(vm, g, "AddShader", add_shader);
