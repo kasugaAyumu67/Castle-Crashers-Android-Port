@@ -338,21 +338,29 @@ static AsMc *g_panel, *g_modes;  // the title's panel and the mode menu, while t
 static int g_title_item;         // 0 Local Game, 1 Options, 2 Quit (CC_MENU_PLAY..CC_MENU_QUIT)
 static int g_mode_item;          // 0 Castle Crashers (the only mode in this build)
 
-// Where the panels stand, in stage pixels. Not measured on a device yet: check the title on the phone
-// and change these two pairs.
-#define TITLE_X 0.0f
-#define TITLE_Y 0.0f
-#define MODES_X 0.0f
-#define MODES_Y 0.0f
-
 static Movie *scene_movie(void) { return g_scene == SCENE_GAME ? g_start : g_menu; }
+
+// Centers a panel on the title's stage. Measured, not guessed: render_mc_bounds gives its box in twips
+// (20 per pixel) at its current position, and the panel is moved so the box sits in the middle.
+static void center_panel(AsMc *mc) {
+    if (!mc) return;
+    float r[4];
+    render_mc_bounds(mc, mc->m, r);
+    float w = (r[2] - r[0]) / 20.0f, h = (r[3] - r[1]) / 20.0f;
+    float x = (g_menu->stage_w - w) / 2.0f - r[0] / 20.0f;
+    float y = (g_menu->stage_h - h) / 2.0f - r[1] / 20.0f;
+    as_set(g_vm, as_objv(&mc->obj), as_atom(g_vm, "_x"), as_num(x));
+    as_set(g_vm, as_objv(&mc->obj), as_atom(g_vm, "_y"), as_num(y));
+    glog("panel %.0fx%.0f px, centered at %.0f,%.0f (stage %dx%d)", w, h, x, y, g_menu->stage_w, g_menu->stage_h);
+}
 
 static void title_show(void) {
     g_scene = SCENE_TITLE;
     g_modes = NULL;
     g_vm->root = as_mc_new(g_vm, g_menu, &g_menu->root, NULL, 0);
     cc_native_root_functions(g_vm, &g_vm->root->obj);
-    g_panel = cc_menu_attach(g_vm, TITLE_X, TITLE_Y);
+    g_panel = cc_menu_attach(g_vm, 0, 0);
+    center_panel(g_panel);
     g_title_item = 0;
     if (g_panel) cc_menu_highlight(g_vm, g_panel, 0);
     glog("title: %s", g_panel ? "panel up" : "panel missing (buttonchoices not in MENU.swf)");
@@ -374,7 +382,8 @@ static void title_input(unsigned pressed) {
         if (pressed & PF_DOWN) { g_title_item = (g_title_item + 1) % 3; cc_menu_highlight(g_vm, g_panel, g_title_item); }
         if (pressed & PF_ACCEPT) {
             if (g_title_item == CC_MENU_PLAY) {
-                g_modes = cc_modemenu_attach(g_vm, MODES_X, MODES_Y);
+                g_modes = cc_modemenu_attach(g_vm, 0, 0);
+                center_panel(g_modes);
                 g_mode_item = 0;
                 g_scene = SCENE_MODES;
                 glog("title: Local Game -> mode menu %s", g_modes ? "up" : "missing (modemenu not in MENU.swf)");
