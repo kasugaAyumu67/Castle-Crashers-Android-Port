@@ -367,7 +367,8 @@ static void game_begin(void) {
 }
 
 static void open_modes(void) {
-    g_modes = cc_modemenu_attach(g_vm, 0, 0);
+    // the mode menu's book is centred on (x, y): the middle of the game's stage, not its corner
+    g_modes = cc_modemenu_attach(g_vm, g_start->stage_w / 2.0f, g_start->stage_h / 2.0f);
     g_scene = SCENE_MODES;
     glog("title: Local Game -> mode menu %s", g_modes ? "up" : "missing (modemenu not in MENU.swf)");
 }
