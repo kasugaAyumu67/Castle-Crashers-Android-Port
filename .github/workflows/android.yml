@@ -31,10 +31,13 @@ jobs:
       # The shared signing key, from the repository secrets (see README, "Instalar encima").
       # Without the secret the build is signed with the runner's debug key, which changes every run.
       - name: Restore signing key
-        if: ${{ secrets.CC_KEYSTORE_B64 != '' }}
         env:
           CC_KEYSTORE_B64: ${{ secrets.CC_KEYSTORE_B64 }}
         run: |
+          if [ -z "$CC_KEYSTORE_B64" ]; then
+            echo "No CC_KEYSTORE_B64 secret: signing with the debug key"
+            exit 0
+          fi
           echo "$CC_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cc-release.jks"
           echo "CC_KEYSTORE_FILE=$RUNNER_TEMP/cc-release.jks" >> "$GITHUB_ENV"
 
