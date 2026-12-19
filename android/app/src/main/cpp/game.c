@@ -346,16 +346,14 @@ static Movie *scene_movie(void) { return g_scene == SCENE_GAME ? g_start : g_men
 static AsMc *g_center_target;
 static int g_center_frames;
 
+// Not moved: MENU.swf places the buttons, and the first try at centering put the panel partly off the
+// stage. This only logs where the panel's box is (stage pixels), for checking on the phone.
 static int center_panel_try(AsMc *mc) {
     float r[4];
     render_mc_bounds(mc, mc->m, r);
     float w = (r[2] - r[0]) / 20.0f, h = (r[3] - r[1]) / 20.0f;
     if (!(w > 20 && h > 20 && w < g_menu->stage_w * 2 && h < g_menu->stage_h * 2)) return 0;
-    float x = (g_menu->stage_w - w) / 2.0f - r[0] / 20.0f;
-    float y = (g_menu->stage_h - h) / 2.0f - r[1] / 20.0f;
-    as_set(g_vm, as_objv(&mc->obj), as_atom(g_vm, "_x"), as_num(x));
-    as_set(g_vm, as_objv(&mc->obj), as_atom(g_vm, "_y"), as_num(y));
-    glog("panel %.0fx%.0f px, centered at %.0f,%.0f", w, h, x, y);
+    glog("panel box %.0fx%.0f px at %.0f,%.0f (not moved)", w, h, r[0] / 20.0f, r[1] / 20.0f);
     return 1;
 }
 
