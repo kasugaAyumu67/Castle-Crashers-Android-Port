@@ -338,6 +338,7 @@ static Movie *g_menu;            // MENU.swf, the title
 static AsMc *g_panel, *g_modes;  // the title's buttons panel, and the mode menu while it is up
 static int g_title_item;         // the cursor: CC_MENU_PLAY, CC_MENU_OPTIONS or CC_MENU_QUIT
 static int g_mode_item;          // the mode menu's hand: 0 Castle Crashers, 1 Arena, 2 All You Can Quaff, 3 Volleyball
+static const int MODE_OF_ITEM[CC_MODE_ITEMS] = {CC_MODE_STORY, CC_MODE_ARENA, CC_MODE_QUAFF, CC_MODE_VOLLEYBALL};
 
 // Every scene is drawn on the game's stage: MENU.swf is laid out for it, and its own stage size
 // scaled the title off to one side.
@@ -350,6 +351,7 @@ static void title_highlight(int item) {
 
 static void title_show(void) {
     g_scene = SCENE_TITLE;
+    cc_game_mode = CC_MODE_STORY;   // back on the title: no mode is chosen
     g_modes = NULL;
     g_vm->root = as_mc_new(g_vm, g_menu, &g_menu->root, NULL, 0);
     cc_native_root_functions(g_vm, &g_vm->root->obj);
@@ -385,7 +387,7 @@ static void title_press(int item) {
     if (g_scene == SCENE_TITLE) {
         if (item == CC_MENU_PLAY) {
             if (CC_TITLE_MODE_MENU) open_modes();
-            else game_begin();
+            else { cc_game_mode = CC_MODE_STORY; game_begin(); }
         } else if (item == CC_MENU_OPTIONS) {
             open_help();
         } else if (item == CC_MENU_QUIT) {
@@ -393,8 +395,10 @@ static void title_press(int item) {
             g_quit_request = 1;
         }
     } else if (g_scene == SCENE_MODES) {
-        if (item == 0) game_begin();   // Castle Crashers
-        else glog("mode: item %d is not in this build yet", item);
+        if (item < 0 || item >= CC_MODE_ITEMS) return;
+        cc_game_mode = MODE_OF_ITEM[item];   // the scripts read this (GetGameMode)
+        glog("mode: %d", cc_game_mode);
+        game_begin();
     }
 }
 
