@@ -384,6 +384,18 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     g_pause_mv = load_movie(NULL, "PAUSE.swf");
     touch_overlay_init(g_pause_mv);
 
+    // The title's file: its exported symbols (the menu's clips and buttons), for the title work.
+    Movie *menu = load_movie(NULL, "MENU.swf");
+    if (menu) {
+        glog("MENU.swf exports:");
+        for (int c = 0; c < 65536; c++) {
+            if (menu->chars[c].export && menu->names[menu->chars[c].export])
+                glog("  export %s type=%d", menu->names[menu->chars[c].export], (int)menu->chars[c].type);
+        }
+    } else {
+        glog("MENU.swf missing (the title needs it)");
+    }
+
     touch_layout_default(&g_touch_layout);
     join(g_touch_path, sizeof g_touch_path, g_paths.save_dir, "touch.txt");
     touch_layout_load(&g_touch_layout, g_touch_path);
@@ -484,6 +496,12 @@ void game_frame(void) {
     int just_opened = 0;
     uint32_t edge = cc & ~g_prev_cc;
     g_prev_cc = cc;
+    if (edge & (CCB_START | CCB_SELECT)) {
+        glog("press start=%d select=%d paused=%d level=%d map=%d select_screen=%d nopause=%d",
+             (edge & CCB_START) != 0, (edge & CCB_SELECT) != 0, g_pf.open, in_level(g_vm),
+             in_loader(g_vm, "MAP.swf"), in_select(g_vm),
+             as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause")));
+    }
     if (!g_pf.open && (edge & (CCB_START | CCB_SELECT)) &&
         !as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause"))) {
         int level = in_level(g_vm);
@@ -529,6 +547,14 @@ void game_frame(void) {
         }
     }
     if (g_pf.open) g_acc = 0;   // the game stands still under the menu, with no burst after it
+
+    {
+        static int last_nopause = -1, last_level = -1;
+        int np = as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause"));
+        int lv = in_level(g_vm);
+        if (np != last_nopause) { glog("nopause changed to %d (level=%d)", np, lv); last_nopause = np; }
+        if (lv != last_level) { glog("level changed to %d", lv); last_level = lv; }
+    }
 
     // Once per level start: the HUD and player clips, for the item icon (see dump_clips).
     if (in_level(g_vm)) {
