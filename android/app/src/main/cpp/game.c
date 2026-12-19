@@ -338,7 +338,9 @@ static AsMc *g_panel, *g_modes;  // the title's buttons panel, and the mode menu
 static int g_title_item;         // the cursor: CC_MENU_PLAY, CC_MENU_OPTIONS or CC_MENU_QUIT
 static int g_t_active, g_t_item = -1;   // touch: a finger is on the title, and on which button (-1 none)
 
-static Movie *scene_movie(void) { return g_scene == SCENE_GAME ? g_start : g_menu; }
+// Every scene is drawn on the game's stage: MENU.swf is laid out for it, and its own stage size
+// scaled the title off to one side.
+static Movie *scene_movie(void) { return g_start; }
 
 // Centers a panel on the title's stage: its box measured (render_mc_bounds, twips at 20 a pixel) and
 // moved so the box sits in the middle. A box measured before the panel has its frame is empty or
@@ -352,7 +354,7 @@ static int center_panel_try(AsMc *mc) {
     float r[4];
     render_mc_bounds(mc, mc->m, r);
     float w = (r[2] - r[0]) / 20.0f, h = (r[3] - r[1]) / 20.0f;
-    if (!(w > 20 && h > 20 && w < g_menu->stage_w * 2 && h < g_menu->stage_h * 2)) return 0;
+    if (!(w > 20 && h > 20 && w < g_start->stage_w * 2 && h < g_start->stage_h * 2)) return 0;
     glog("panel box %.0fx%.0f px at %.0f,%.0f (not moved)", w, h, r[0] / 20.0f, r[1] / 20.0f);
     return 1;
 }
@@ -419,7 +421,7 @@ static void title_press(int item) {
 // The title button under a point of the surface, or -1. Uses the same view as the frame.
 static int title_item_at(float x, float y) {
     if (!g_panel) return -1;
-    ViewFit v = view_fit(g_surf_w, g_surf_h, (float)g_menu->stage_w, (float)g_menu->stage_h, g_mode);
+    ViewFit v = view_fit(g_surf_w, g_surf_h, (float)g_start->stage_w, (float)g_start->stage_h, g_mode);
     float sx = (x - v.ox) / v.scale, sy = (y - v.oy) / v.scale;
     for (int i = CC_MENU_PLAY; i <= CC_MENU_QUIT; i++) {
         float r[4];
