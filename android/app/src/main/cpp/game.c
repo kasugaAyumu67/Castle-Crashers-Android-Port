@@ -430,6 +430,22 @@ static int title_item_at(float x, float y) {
     return -1;
 }
 
+// The title's cursor, drawn here: a frame around the chosen button, on the same box the touch uses,
+// so it shows whatever MENU.swf's own highlight does.
+static void draw_title_cursor(float sw, float sh) {
+    if (g_scene != SCENE_TITLE || !g_panel) return;
+    float r[4];
+    if (!cc_menu_item_rect(g_vm, g_panel, g_title_item, r)) return;
+    ViewFit v = view_fit(sw, sh, (float)g_start->stage_w, (float)g_start->stage_h, g_mode);
+    float x = v.ox + r[0] * v.scale, y = v.oy + r[1] * v.scale;
+    float w = (r[2] - r[0]) * v.scale, h = (r[3] - r[1]) * v.scale;
+    float t = 4.0f;   // frame thickness, pixels
+    gl_draw_quad(g_white, x - t, y - t, w + 2 * t, t, 0.9f, sw, sh);   // top
+    gl_draw_quad(g_white, x - t, y + h, w + 2 * t, t, 0.9f, sw, sh);   // bottom
+    gl_draw_quad(g_white, x - t, y, t, h, 0.9f, sw, sh);               // left
+    gl_draw_quad(g_white, x + w, y, t, h, 0.9f, sw, sh);               // right
+}
+
 // Touch on the title, read each frame from the finger on screen: the cursor follows it onto the
 // button it is over, and lifting the finger over a button chooses it. The mode menu takes a tap.
 static void title_touch(void) {
@@ -790,6 +806,7 @@ void game_frame(void) {
 
     // The menu over the frozen game, then the touch controls over the whole surface.
     if (g_scene == SCENE_GAME && g_pf.open) draw_pause(g_surf_w, g_surf_h);
+    else draw_title_cursor(g_surf_w, g_surf_h);
     pthread_mutex_lock(&g_touch_lock);
     touch_overlay_build(&g_touch_layout, &g_touch, (int)g_surf_w, (int)g_surf_h, &g_overlay, g_quads, &g_nquads);
     pthread_mutex_unlock(&g_touch_lock);
