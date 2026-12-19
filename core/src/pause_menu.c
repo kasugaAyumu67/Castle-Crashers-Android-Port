@@ -19,7 +19,7 @@
 float pause_menu_text_scale = 1;
 
 enum { A_NONE, A_BACK, A_RESUME, A_HELP, A_INFO, A_MAP, A_EXIT, A_ACHIEVEMENTS, A_NO, A_YES, A_HOWTO, A_CONTROLS,
-       A_SETTINGS };
+       A_SETTINGS, A_LOCAL, A_MODE_CC };
 typedef struct { const char *text; int act; } Line;   // act A_NONE: not selectable
 
 static int page_lines(const PauseMenu *pm, const char **title, const Line **lines) {
@@ -36,8 +36,12 @@ static int page_lines(const PauseMenu *pm, const char **title, const Line **line
     // Help & Options: the executable's list (its Credits line is left out for now)
     static Line help_lines[3] = {{"How to Play", A_HOWTO}, {"Controls", A_CONTROLS}, {"Settings", A_SETTINGS}};
     static const char *help_keys[3] = {"help.title.howto", "help.title.controls", "help.title.settings"};
+    static const Line title_lines[] = {{"Local Game", A_LOCAL}, {"Help & Options", A_HELP}, {"Quit", A_NONE}};
+    static const Line modes_lines[] = {{"Castle Crashers", A_MODE_CC}};
     *title = NULL;
     *lines = NULL;
+    if (pm->page == PG_TITLE) { *title = "Castle Crashers"; *lines = title_lines; return 3; }
+    if (pm->page == PG_MODES) { *title = "Local Game"; *lines = modes_lines; return 1; }
     if (pm->page == PG_HELP) {
         for (int i = 0; i < 3; i++) {
             const char *w = strtab_get(help_keys[i]);
@@ -77,6 +81,14 @@ void pause_menu_open_help(PauseMenu *pm) {
     go(pm, PG_HELP, 0);
 }
 
+void pause_menu_open_title(PauseMenu *pm) {
+    float clock = pm->clock;
+    memset(pm, 0, sizeof *pm);
+    pm->clock = clock;
+    pm->title = 1;
+    go(pm, PG_TITLE, 0);
+}
+
 void pause_menu_book_closed(PauseMenu *pm) {
     if (pm->book == HB_ACHIEVEMENTS) go(pm, PG_INFO, 0);
     else go(pm, PG_HELP, pm->book);
@@ -86,8 +98,11 @@ void pause_menu_book_closed(PauseMenu *pm) {
 static int run(PauseMenu *pm, int act) {
     switch (act) {
     case A_BACK:
+        if (pm->title && pm->page == PG_TITLE) return PM_OPEN;   // the title's first page has no Back
+        if (pm->title && pm->page == PG_MODES) { go(pm, PG_TITLE, 0); return PM_OPEN; }
         if (pm->page == PG_INFO) { go(pm, PG_MAIN, 2); return PM_OPEN; }
         if (pm->page == PG_HELP) {
+            if (pm->help_only && pm->title) { go(pm, PG_TITLE, 1); return PM_OPEN; }
             if (pm->help_only) return PM_RESUME;   // from the title: straight back to it
             go(pm, PG_MAIN, 1);
             return PM_OPEN;
@@ -95,7 +110,9 @@ static int run(PauseMenu *pm, int act) {
         if (pm->page == PG_CONFIRM) { go(pm, PG_MAIN, pm->confirm ? 4 - pm->on_map : 3); return PM_OPEN; }
         return PM_RESUME;   // Back on the menu itself
     case A_RESUME: return PM_RESUME;
-    case A_HELP: go(pm, PG_HELP, 0); return PM_OPEN;
+    case A_HELP: go(pm, PG_HELP, 0); pm->help_only = pm->title; return PM_OPEN;
+    case A_LOCAL: go(pm, PG_MODES, 0); return PM_OPEN;
+    case A_MODE_CC: return PM_START_GAME;
     case A_HOWTO: case A_CONTROLS: case A_SETTINGS:
         // the app shows the book (help_book.c) until it closes, then calls pause_menu_book_closed
         pm->book = act == A_HOWTO ? HB_HOWTO : act == A_CONTROLS ? HB_CONTROLS : HB_SETTINGS;
@@ -146,9 +163,12 @@ int pause_menu_update(PauseMenu *pm, unsigned pressed, float dt, int *sound) {
             pm->flash = 0.2f;
             pm->flash_on = 1;
         } else if (pressed & PM_BACK) {
-            *sound = 1;
-            pm->act = A_BACK;
-            pm->fade = -1;
+            // the title's first page has nothing to go back to: no fade, the page stays
+            if (!(pm->title && pm->page == PG_TITLE)) {
+                *sound = 1;
+                pm->act = A_BACK;
+                pm->fade = -1;
+            }
         } else if (pressed & (PM_UP | PM_DOWN)) {
             int step = pressed & PM_UP ? n - 1 : 1;
             do pm->sel = (pm->sel + step) % n; while (!lines[pm->sel].act);

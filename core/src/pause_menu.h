@@ -7,11 +7,12 @@
 
 // pages: the menu's own, the two books the app draws itself, and Help & Options' list and
 // the help book (help_book.c) the app shows from it
-enum { PG_MAIN, PG_CONTROLS, PG_ACHIEVEMENTS, PG_INFO, PG_CONFIRM, PG_HELP, PG_BOOK };
+enum { PG_MAIN, PG_CONTROLS, PG_ACHIEVEMENTS, PG_INFO, PG_CONFIRM, PG_HELP, PG_BOOK,
+       PG_TITLE, PG_MODES };   // PG_TITLE and PG_MODES: the title screen (pause_menu_open_title)
 // buttons for pause_menu_update
 enum { PM_UP = 1, PM_DOWN = 2, PM_ACCEPT = 4, PM_BACK = 8 };
 // what pause_menu_update asks for
-enum { PM_OPEN, PM_RESUME, PM_TO_MAP, PM_TO_TITLE };
+enum { PM_OPEN, PM_RESUME, PM_TO_MAP, PM_TO_TITLE, PM_START_GAME };   // PM_START_GAME: Castle Crashers chosen
 
 typedef struct {
     int page, sel;
@@ -23,10 +24,12 @@ typedef struct {
     int on_map;                // opened on the world map: no Exit To Map line
     int help_only;             // opened from the title's Help & Options: Back on it closes
     int book, book_new;        // PG_BOOK: which help book (HB_*), and 1 until the app opens it
+    int title;                 // the title screen's menu (PG_TITLE, PG_MODES) instead of the pause
 } PauseMenu;
 
 void pause_menu_open(PauseMenu *pm, int on_map);
 void pause_menu_open_help(PauseMenu *pm);    // the title's Help & Options: its list alone
+void pause_menu_open_title(PauseMenu *pm);   // the title screen: Local Game, Help & Options, Quit
 void pause_menu_book_closed(PauseMenu *pm);  // the help book closed: back to the list
 // One frame (dt seconds) with the buttons pressed this frame. *sound: -1 none, 0 the move
 // sound, 1 the select one (PAUSE.swf's sound_toggle_b / sound_player_select).

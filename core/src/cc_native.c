@@ -904,6 +904,18 @@ AsMc *cc_menu_highlight_clip(AsMc *panel, Mat *m) {
 }
 
 
+// The box of a title button (CC_MENU_PLAY..CC_MENU_QUIT) in stage pixels, at the panel's current place.
+// For touch: a finger on it picks it. 0 when the panel has no such button.
+int cc_menu_item_rect(AsVm *vm, AsMc *panel, int item, float r[4]) {
+    (void)vm;
+    if (!panel || item < 0 || item >= CC_MENU_ITEMS) return 0;
+    AsMc *b = panel_child(panel, MENU_DEPTH[item]);
+    if (!b) return 0;
+    render_mc_bounds(b, b->m, r);   // twips
+    for (int i = 0; i < 4; i++) r[i] /= 20.0f;
+    return 1;
+}
+
 void cc_menu_highlight(AsVm *vm, AsMc *panel, int item) {
     // the buttons keep their size; the chosen one glows (drawn, cc_menu_power_button) with the
     // accept button (Cross) on its bottom-right corner, as the newer menu shows the power button

@@ -24,7 +24,7 @@ enum {
 };
 
 // What the menu asked for when it closed (pause_flow_update's result).
-enum { PFR_NONE, PFR_RESUME, PFR_TO_MAP, PFR_TO_TITLE };
+enum { PFR_NONE, PFR_RESUME, PFR_TO_MAP, PFR_TO_TITLE, PFR_START_GAME };   // START_GAME: the title's Castle Crashers
 
 typedef struct {
     int open;
@@ -42,6 +42,8 @@ typedef struct {
 
 // Opens the menu over the frozen game. on_map: opened on the world map (no Exit To Map line).
 void pause_flow_open(PauseFlow *f, Settings *s, int on_map);
+// The title screen with the same flow: Local Game, Help & Options (and their books), Quit.
+void pause_flow_open_title(PauseFlow *f, Settings *s);
 
 // One frame, dt seconds. held: the buttons held now; pressed: the ones pressed this frame.
 // Directions in the editor move the control while held. touch_layout is the touch controls'

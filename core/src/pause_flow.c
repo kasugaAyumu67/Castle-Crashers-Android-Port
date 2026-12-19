@@ -31,6 +31,15 @@ static void book_to_settings(PauseFlow *f) {
     }
 }
 
+void pause_flow_open_title(PauseFlow *f, Settings *s) {
+    memset(f, 0, sizeof *f);
+    f->s = s;
+    f->open = 1;
+    f->sound = -1;
+    f->want_row = -1;
+    pause_menu_open_title(&f->m);
+}
+
 void pause_flow_open(PauseFlow *f, Settings *s, int on_map) {
     memset(f, 0, sizeof *f);
     f->s = s;
@@ -126,6 +135,7 @@ int pause_flow_update(PauseFlow *f, TouchLayout *L, int surf_w, int surf_h,
     if (sound >= 0) f->sound = sound;
     if (r == PM_OPEN) return 1;
     f->open = 0;
-    f->result = r == PM_RESUME ? PFR_RESUME : r == PM_TO_MAP ? PFR_TO_MAP : r == PM_TO_TITLE ? PFR_TO_TITLE : PFR_NONE;
+    f->result = r == PM_RESUME ? PFR_RESUME : r == PM_TO_MAP ? PFR_TO_MAP : r == PM_TO_TITLE ? PFR_TO_TITLE
+              : r == PM_START_GAME ? PFR_START_GAME : PFR_NONE;
     return 0;
 }

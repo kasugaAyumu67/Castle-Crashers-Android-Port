@@ -63,6 +63,7 @@ void cc_native_root_functions(AsVm *vm, AsObj *root);
 enum { CC_MENU_PLAY, CC_MENU_OPTIONS, CC_MENU_QUIT, CC_MENU_WIFI, CC_MENU_ITEMS };
 extern int cc_menu_wifi;
 AsMc *cc_menu_attach(AsVm *vm, float x, float y);
+int cc_menu_item_rect(AsVm *vm, AsMc *panel, int item, float r[4]);   // a title button's box, stage pixels
 // The PC title's "FRESH*" sticker (FRESHLOGO.swf, tools/freshlogo) on the panel's Local Game
 // button while on (the FRESH look, paint_jr.h): its clip, a hidden child of the panel that the
 // app draws over the highlight as it does the BETA sticker; NULL when off or without the file
