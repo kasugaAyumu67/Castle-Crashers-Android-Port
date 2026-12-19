@@ -12,14 +12,20 @@ pick a `.zip` with the game's folders. The zip must contain `game/MAIN.swf`, eit
 wrapper folder. Expected layout inside the zip:
 
 ```
-game/        (MAIN.swf, MENU.swf, PLAYER.swf, ...)
+game/        (MAIN.swf, MENU.swf, PLAYER.swf, PAUSE.swf, LOADING.swf, ...)
 levels/      (LEVEL1.swf, ...)
+sounds/      sounds.swf          <- the scripts load ../sounds/sounds.swf
+lobby/       lobby.swf           <- the scripts load ../lobby/lobby.swf
 fonts/       synjUnicode_20.fnt, synjUnicode_20_0.dds
 sfx/         *.mp3
 music/       *.mp3
 strings_en.txt
 strings_help_en.txt
 ```
+
+`sounds/` and `lobby/` sit next to `game/`, the same as in the game's own folder. Without them the
+title and the menus don't load: the game stays on a fallback level. The game log (`game_log.txt`)
+lists them as `MISSING` when they are absent.
 
 The data is stored in the app's private folder. Please don't ask for or share game files.
 

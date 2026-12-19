@@ -28,6 +28,7 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <dirent.h>
 #include <stdarg.h>
 
 #define TICKS_PER_SECOND 30
@@ -209,6 +210,29 @@ static void join(char *out, size_t n, const char *dir, const char *rel) {
     snprintf(out, n, "%s/%s", dir, rel);
 }
 
+// The Vita's file system ignores case, so the scripts' "sounds.swf" is the player's "SOUNDS.swf"
+// there. Android's does not: find the name in the folder whatever its capitals are.
+// Returns 1 and the full path when found.
+static int find_in_dir(const char *data_dir, const char *sub, const char *base, char *out, size_t n) {
+    char dir[1024];
+    join(dir, sizeof dir, data_dir, sub);
+    join(out, n, dir, base);
+    if (file_exists(out)) return 1;
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int ok = 0;
+    while ((e = readdir(d)) != NULL) {
+        if (strcasecmp(e->d_name, base) == 0) {
+            join(out, n, dir, e->d_name);
+            ok = 1;
+            break;
+        }
+    }
+    closedir(d);
+    return ok;
+}
+
 // The loader for ActionScript loadMovie and the game's own files: finds the SWF by its base
 // name in game/ or levels/, parses and tessellates it once, and keeps it for the session.
 static Movie *load_movie(AsVm *vm, const char *url) {
@@ -227,13 +251,8 @@ static Movie *load_movie(AsVm *vm, const char *url) {
     int is_level = 0;
     int found = 0;
     for (int d = 0; d < 4 && !found; d++) {
-        join(path, sizeof path, g_paths.data_dir, DIRS[d]);
-        strncat(path, "/", sizeof path - strlen(path) - 1);
-        strncat(path, base, sizeof path - strlen(path) - 1);
-        if (file_exists(path)) {
-            found = 1;
-            is_level = d == 1;
-        }
+        found = find_in_dir(g_paths.data_dir, DIRS[d], base, path, sizeof path);
+        is_level = d == 1;
     }
     if (!found) {
         LOGE_("missing %s\n", base);
