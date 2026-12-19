@@ -234,6 +234,11 @@ static double now_seconds(void) {
 static void warn_cb(AsVm *vm, const char *msg) {
     (void)vm;
     LOGI_("AS warning: %s\n", msg);
+    // AS_CALLS (set in game_start) reports every script call as "call NAME()": kept for the first
+    // 400 ticks only (about 13 seconds), which covers the start-up sequence, so the log stays short.
+    int is_call = strncmp(msg, "call ", 5) == 0 && strncmp(msg, "call to", 7) != 0 &&
+                  strncmp(msg, "call depth", 10) != 0;
+    if (is_call && g_ticks > 400) return;
     glog("script warning: %s", msg);
 }
 
@@ -324,6 +329,7 @@ static void clear_surface(void) {
 
 int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h) {
     g_paths = *paths;
+    setenv("AS_CALLS", "1", 1);   // trace the script calls (see warn_cb); must be set before the VM reads it
     {
         char lp[1024];
         join(lp, sizeof lp, g_paths.save_dir, "game_log.txt");
