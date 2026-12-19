@@ -147,6 +147,12 @@ void audio_music_stop(void) {
 }
 
 void audio_set_volume(float music, float sfx) {
+    // Only when the levels change. The call into Java waits for AudioBridge's lock, which the sound
+    // effects also take, and it runs on the drawing thread: an unchanged level must not cost it.
+    static float last_music = -1, last_sfx = -1;
+    if (music == last_music && sfx == last_sfx) return;
+    last_music = music;
+    last_sfx = sfx;
     int attached;
     JNIEnv *env = env_get(&attached);
     if (env) (*env)->CallStaticVoidMethod(env, g_bridge, m_volume, music, sfx);
