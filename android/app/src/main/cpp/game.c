@@ -69,6 +69,7 @@ static Settings g_settings;
 static PauseFlow g_pf;
 static char g_settings_path[1024], g_touch_path[1024];
 static unsigned g_prev_pf;          // last frame's menu buttons (PF_*), for the presses
+static uint32_t g_prev_cc;          // last frame's CCB_* buttons, for the Start / Select presses
 static int g_pause_select;          // opened at character select: no state for the scripts
 static DrawList g_pause_ui;
 static unsigned g_white;            // 1x1 white texture, for the editor's highlight
@@ -315,6 +316,7 @@ int game_start(const GamePaths *paths, ViewMode mode, float surf_w, float surf_h
     settings_load(&g_settings, g_settings_path);
     memset(&g_pf, 0, sizeof g_pf);
     g_prev_pf = 0;
+    g_prev_cc = 0;
     g_pause_select = 0;
     if (!audio_init(g_paths.data_dir)) LOGE_("no audio output, the game runs silent\n");
     cc_music_play = audio_music_play;
@@ -436,22 +438,26 @@ void game_frame(void) {
     unsigned pf_pressed = pf & ~g_prev_pf;
     g_prev_pf = pf;
 
-    // Start opens the pause menu in a level, on the map or at character select (main.c's rule).
+    // Start (the pause button) and Select (the map button) open the pause menu on the press, once
+    // per press: the edge, not the hold. In a level the menu offers Exit To Map, and the map button
+    // opens it with that line chosen. g_bNoPause is the scripts' own switch for the menu.
     int just_opened = 0;
-    if (!g_pf.open) {
+    uint32_t edge = cc & ~g_prev_cc;
+    g_prev_cc = cc;
+    if (!g_pf.open && (edge & (CCB_START | CCB_SELECT)) &&
+        !as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause"))) {
         int level = in_level(g_vm);
         int on_map = !level && in_loader(g_vm, "MAP.swf");
         int select = !level && !on_map && in_select(g_vm);
-        if ((cc & CCB_START) && (level || on_map || select) &&
-            !as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause")) && (pf_pressed & PF_ACCEPT)) {
-            g_pause_select = select;
-            pause_flow_open(&g_pf, &g_settings, on_map || select);
-            if (!select) cc_set_flash_global(g_vm, "g_nPort1State", as_num(2));
-            just_opened = 1;
-        }
+        g_pause_select = select;
+        pause_flow_open(&g_pf, &g_settings, !level);   // Exit To Map only in a level
+        if (level && (edge & CCB_SELECT) && !(edge & CCB_START)) g_pf.m.sel = 3;   // the Exit To Map line
+        if (!select) cc_set_flash_global(g_vm, "g_nPort1State", as_num(2));
+        glog("pause opened: level=%d map=%d select=%d edge=0x%x", level, on_map, select, (unsigned)edge);
+        just_opened = 1;
     }
-    // Start is the menu's while it's a level, the map or character select: the game doesn't see it.
-    uint32_t game_bits = cc;
+    // Start and Select are the menu's while it's open: the game doesn't see them.
+    uint32_t game_bits = cc & ~CCB_SELECT;
     if (in_level(g_vm) || in_loader(g_vm, "MAP.swf") || in_select(g_vm)) game_bits &= ~CCB_START;
     if (g_pf.open) game_bits = 0;
     memset(cc_keys, 0, sizeof cc_keys);
@@ -488,8 +494,9 @@ void game_frame(void) {
     if (now >= g_next_heartbeat) {
         g_next_heartbeat = now + 2.0;
         int lvl = in_level(g_vm), mp = in_loader(g_vm, "MAP.swf"), sel = in_select(g_vm);
-        glog("heartbeat: ticks=%d buttons=0x%x touch=0x%x paused=%d level=%d map=%d select=%d root=%p",
-             g_ticks, (unsigned)g_buttons, (unsigned)touch_bits, g_pf.open, lvl, mp, sel, (void *)g_vm->root);
+        int nopause = as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause"));
+        glog("heartbeat: ticks=%d buttons=0x%x touch=0x%x paused=%d level=%d map=%d select=%d nopause=%d root=%p",
+             g_ticks, (unsigned)g_buttons, (unsigned)touch_bits, g_pf.open, lvl, mp, sel, nopause, (void *)g_vm->root);
     }
 
     int ticked = 0;

@@ -48,6 +48,8 @@ The data is stored in the app's private folder. Please don't ask for or share ga
 - [ ] Verified on a device: nothing has been run on a phone yet (host tests and syntax checks only). Needs a test with the player's data.
 - [x] Audio (sfx and music): `audio_android.c` implements the Vita's `audio.h` through JNI; `AudioBridge.java` plays the player's MP3s with SoundPool (effects) and MediaPlayer (music). Not run on a device yet.
 - [x] Touch controls from the player's layout (`core/src/touch_layout.c`): joystick with walk and run, item bar swipes (R2/L2), A, Y, X, DEF, MAG, map, pause. Host tests in `core/tests/`.
+- [~] Pause and map buttons: Start (pause) and Select (map) open the pause menu on each press; the map button opens it on Exit To Map. Not run on a device yet; if they still do nothing, `game_log.txt` shows `nopause=` and `level=` in each heartbeat.
+- [ ] Start screen: the game still starts in the first level instead of the title (MENU.swf's title is not wired into the start; see `cc_menu_attach` and `cc_title_vignettes`, which nothing calls yet).
 - [x] Touch art: face buttons from the game's own PAUSE.swf clips; joystick, item bar, map and pause from the player's PNGs in `android/app/src/main/assets/touch/`.
 - [x] Editing the touch layout (move, size, opacity) inside the game's own Help & Options: Settings > Touch Controls opens the editor (`core/src/touch_editor.c`); the layout is saved to `touch.txt`. The editor's highlight is drawn; the controls are the touch buttons themselves. Not run on a device yet.
 - [x] Resolution choice (ultrawide by default, 16:9, 4:3) as the "Screen" row in the game's Settings page, applied at once and kept in `settings.txt`. Not run on a device yet.
