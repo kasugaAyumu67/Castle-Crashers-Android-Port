@@ -337,6 +337,7 @@ static int g_quit_request;  // Quit chosen on the title: the activity closes
 static Movie *g_menu;            // MENU.swf, the title
 static AsMc *g_panel, *g_modes;  // the title's buttons panel, and the mode menu while it is up
 static int g_title_item;         // the cursor: CC_MENU_PLAY, CC_MENU_OPTIONS or CC_MENU_QUIT
+static int g_mode_item;          // the mode menu's hand: 0 Castle Crashers, 1 Arena, 2 All You Can Quaff, 3 Volleyball
 
 // Every scene is drawn on the game's stage: MENU.swf is laid out for it, and its own stage size
 // scaled the title off to one side.
@@ -369,6 +370,7 @@ static void game_begin(void) {
 static void open_modes(void) {
     // the mode menu's book is centred on (x, y): the middle of the game's stage, not its corner
     g_modes = cc_modemenu_attach(g_vm, g_start->stage_w / 2.0f, g_start->stage_h / 2.0f);
+    g_mode_item = 0;
     g_scene = SCENE_MODES;
     glog("title: Local Game -> mode menu %s", g_modes ? "up" : "missing (modemenu not in MENU.swf)");
 }
@@ -391,7 +393,8 @@ static void title_press(int item) {
             g_quit_request = 1;
         }
     } else if (g_scene == SCENE_MODES) {
-        game_begin();   // Castle Crashers, the only mode in this build
+        if (item == 0) game_begin();   // Castle Crashers
+        else glog("mode: item %d is not in this build yet", item);
     }
 }
 
@@ -440,8 +443,16 @@ static void title_input(unsigned pressed) {
         if (pressed & PF_DOWN) title_highlight((g_title_item + 1) % 3);
         if (pressed & PF_ACCEPT) title_press(g_title_item);
     } else if (g_scene == SCENE_MODES) {
-        if (pressed & PF_BACK) title_show();   // a fresh title: the mode menu goes with its root
-        else if (pressed & PF_ACCEPT) title_press(-1);
+        if (g_modes) cc_modemenu_tick(g_vm, g_modes);   // the hand's easing, every frame
+        if (pressed & PF_BACK) {
+            title_show();   // a fresh title: the mode menu goes with its root
+            return;
+        }
+        int from = g_mode_item;
+        if (pressed & PF_UP) g_mode_item = (g_mode_item + CC_MODE_ITEMS - 1) % CC_MODE_ITEMS;
+        if (pressed & PF_DOWN) g_mode_item = (g_mode_item + 1) % CC_MODE_ITEMS;
+        if (g_modes && g_mode_item != from) cc_modemenu_point(g_vm, g_modes, from, g_mode_item);
+        if (pressed & PF_ACCEPT) title_press(g_mode_item);
     }
 }
 
