@@ -2,6 +2,11 @@ plugins {
     id 'com.android.application'
 }
 
+// One signing key for every build, so an update installs over the app already on the phone (Android
+// refuses an update signed with another key). CI sets CC_KEYSTORE_FILE and the three passwords from
+// its secrets (.github/workflows/android.yml); without them the build uses the usual debug key.
+def ccKeystore = System.getenv('CC_KEYSTORE_FILE')
+
 android {
     namespace 'com.ccandroid'
     compileSdk 34
@@ -11,7 +16,8 @@ android {
         applicationId 'com.ccandroid.castlecrashers'
         minSdk 26
         targetSdk 34
-        versionCode 1
+        // Each CI run gets a higher number, so Android always accepts the new build as an update.
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
         versionName '0.1.0'
 
         ndk {
@@ -26,12 +32,25 @@ android {
         }
     }
 
+    signingConfigs {
+        shared {
+            if (ccKeystore) {
+                storeFile file(ccKeystore)
+                storePassword System.getenv('CC_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CC_KEY_ALIAS')
+                keyPassword System.getenv('CC_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            if (ccKeystore) signingConfig signingConfigs.shared
         }
         debug {
             debuggable true
+            if (ccKeystore) signingConfig signingConfigs.shared
         }
     }
 

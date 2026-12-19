@@ -28,6 +28,16 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "ndk;26.1.10909125" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0"
 
+      # The shared signing key, from the repository secrets (see README, "Instalar encima").
+      # Without the secret the build is signed with the runner's debug key, which changes every run.
+      - name: Restore signing key
+        if: ${{ secrets.CC_KEYSTORE_B64 != '' }}
+        env:
+          CC_KEYSTORE_B64: ${{ secrets.CC_KEYSTORE_B64 }}
+        run: |
+          echo "$CC_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cc-release.jks"
+          echo "CC_KEYSTORE_FILE=$RUNNER_TEMP/cc-release.jks" >> "$GITHUB_ENV"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -35,6 +45,10 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
+        env:
+          CC_KEYSTORE_PASSWORD: ${{ secrets.CC_KEYSTORE_PASSWORD }}
+          CC_KEY_ALIAS: ${{ secrets.CC_KEY_ALIAS }}
+          CC_KEY_PASSWORD: ${{ secrets.CC_KEY_PASSWORD }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK

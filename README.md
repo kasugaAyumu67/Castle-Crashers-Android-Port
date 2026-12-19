@@ -29,6 +29,25 @@ lists them as `MISSING` when they are absent.
 
 The data is stored in the app's private folder. Please don't ask for or share game files.
 
+## Instalar encima (sin desinstalar)
+
+Cada build de CI lleva una firma y un número de versión: Android solo instala una versión encima de otra si la firma es la misma y el número es mayor. Para eso hay una clave de firma fija, guardada en los secretos del repositorio (no en el código).
+
+Hacer una vez (en el PC, con el JDK instalado):
+
+```
+keytool -genkeypair -v -keystore cc-release.jks -alias ccandroid -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Luego, en GitHub, Settings > Secrets and variables > Actions, crear:
+
+- `CC_KEYSTORE_B64`: el archivo en base64. En PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cc-release.jks"))`
+- `CC_KEYSTORE_PASSWORD`: la contraseña del almacén.
+- `CC_KEY_ALIAS`: `ccandroid`
+- `CC_KEY_PASSWORD`: la contraseña de la clave.
+
+Guarda `cc-release.jks` en un lugar seguro: si lo pierdes, ya no podrás actualizar encima. Una sola vez hay que desinstalar la app, porque la versión actual está firmada con otra clave; a partir de ahí las actualizaciones se instalan encima.
+
 ## Layout
 
 | Path | What |
