@@ -341,17 +341,39 @@ static int g_t_active, g_t_item = -1;   // touch: a finger is on the title, and 
 static Movie *scene_movie(void) { return g_scene == SCENE_GAME ? g_start : g_menu; }
 
 // Centers a panel on the title's stage: its box measured (render_mc_bounds, twips at 20 a pixel) and
-// moved so the box sits in the middle.
-static void center_panel(AsMc *mc) {
-    if (!mc) return;
+// moved so the box sits in the middle. A box measured before the panel has its frame is empty or
+// huge, so the measure is only trusted when it is a sane size, and it is retried for some frames.
+static AsMc *g_center_target;
+static int g_center_frames;
+
+static int center_panel_try(AsMc *mc) {
     float r[4];
     render_mc_bounds(mc, mc->m, r);
     float w = (r[2] - r[0]) / 20.0f, h = (r[3] - r[1]) / 20.0f;
+    if (!(w > 20 && h > 20 && w < g_menu->stage_w * 2 && h < g_menu->stage_h * 2)) return 0;
     float x = (g_menu->stage_w - w) / 2.0f - r[0] / 20.0f;
     float y = (g_menu->stage_h - h) / 2.0f - r[1] / 20.0f;
     as_set(g_vm, as_objv(&mc->obj), as_atom(g_vm, "_x"), as_num(x));
     as_set(g_vm, as_objv(&mc->obj), as_atom(g_vm, "_y"), as_num(y));
     glog("panel %.0fx%.0f px, centered at %.0f,%.0f", w, h, x, y);
+    return 1;
+}
+
+static void center_panel(AsMc *mc) {
+    g_center_target = mc;
+    g_center_frames = 180;   // about 6 seconds of frames
+}
+
+// Each frame until the panel is centered (or the tries run out).
+static void center_tick(void) {
+    if (!g_center_target || g_center_frames <= 0) return;
+    g_center_frames--;
+    if (center_panel_try(g_center_target)) {
+        g_center_target = NULL;
+    } else if (g_center_frames == 0) {
+        glog("panel not measured: left where it is");
+        g_center_target = NULL;
+    }
 }
 
 static void title_highlight(int item) {
@@ -624,6 +646,7 @@ void game_frame(void) {
     unsigned pf_pressed = pf & ~g_prev_pf;
     g_prev_pf = pf;
     if (g_scene != SCENE_GAME) {
+        center_tick();
         title_touch();
         title_input(pf_pressed);
     }
