@@ -31,6 +31,8 @@
 #include <dirent.h>
 #include <stdarg.h>
 
+// CCB_* in cc_host.h are bit numbers (0, 1, 2...); the button masks (1 << n) are what cc holds.
+#define BIT(x) (1u << (x))
 #define TICKS_PER_SECOND 30
 #define MAX_TICKS_PER_FRAME 2
 #define MAX_MOVIES 64
@@ -128,16 +130,16 @@ static int in_select(AsVm *vm) {
 // Circle to go back, L2 / L1 and R2 to turn pages or switch, Triangle and Square to resize.
 static unsigned menu_bits(uint32_t cc) {
     unsigned b = 0;
-    if (cc & (CCB_UP | CCB_WALK_UP)) b |= PF_UP;
-    if (cc & (CCB_DOWN | CCB_WALK_DOWN)) b |= PF_DOWN;
-    if (cc & (CCB_LEFT | CCB_WALK_LEFT)) b |= PF_LEFT;
-    if (cc & (CCB_RIGHT | CCB_WALK_RIGHT)) b |= PF_RIGHT;
-    if (cc & (CCB_L2 | CCB_SHIELD)) b |= PF_PREV;
-    if (cc & CCB_R2) b |= PF_NEXT;
-    if (cc & CCB_BACK) b |= PF_BACK;
-    if (cc & (CCB_ACCEPT | CCB_START)) b |= PF_ACCEPT;
-    if (cc & CCB_PUNCH2) b |= PF_BIGGER;
-    if (cc & CCB_PUNCH1) b |= PF_SMALLER;
+    if (cc & (BIT(CCB_UP) | BIT(CCB_WALK_UP))) b |= PF_UP;
+    if (cc & (BIT(CCB_DOWN) | BIT(CCB_WALK_DOWN))) b |= PF_DOWN;
+    if (cc & (BIT(CCB_LEFT) | BIT(CCB_WALK_LEFT))) b |= PF_LEFT;
+    if (cc & (BIT(CCB_RIGHT) | BIT(CCB_WALK_RIGHT))) b |= PF_RIGHT;
+    if (cc & (BIT(CCB_L2) | BIT(CCB_SHIELD))) b |= PF_PREV;
+    if (cc & BIT(CCB_R2)) b |= PF_NEXT;
+    if (cc & BIT(CCB_BACK)) b |= PF_BACK;
+    if (cc & (BIT(CCB_ACCEPT) | BIT(CCB_START))) b |= PF_ACCEPT;
+    if (cc & BIT(CCB_PUNCH2)) b |= PF_BIGGER;
+    if (cc & BIT(CCB_PUNCH1)) b |= PF_SMALLER;
     return b;
 }
 
@@ -496,27 +498,28 @@ void game_frame(void) {
     int just_opened = 0;
     uint32_t edge = cc & ~g_prev_cc;
     g_prev_cc = cc;
-    if (edge & (CCB_START | CCB_SELECT)) {
+    if (edge & (BIT(CCB_START) | BIT(CCB_SELECT))) {
         glog("press start=%d select=%d paused=%d level=%d map=%d select_screen=%d nopause=%d",
-             (edge & CCB_START) != 0, (edge & CCB_SELECT) != 0, g_pf.open, in_level(g_vm),
+             (edge & BIT(CCB_START)) != 0, (edge & BIT(CCB_SELECT)) != 0, g_pf.open, in_level(g_vm),
              in_loader(g_vm, "MAP.swf"), in_select(g_vm),
              as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause")));
     }
-    if (!g_pf.open && (edge & (CCB_START | CCB_SELECT)) &&
+    if (!g_pf.open && (edge & (BIT(CCB_START) | BIT(CCB_SELECT))) &&
         !as_tobool(g_vm, cc_flash_global(g_vm, "g_bNoPause"))) {
         int level = in_level(g_vm);
         int on_map = !level && in_loader(g_vm, "MAP.swf");
         int select = !level && !on_map && in_select(g_vm);
         g_pause_select = select;
         pause_flow_open(&g_pf, &g_settings, !level);   // Exit To Map only in a level
-        if (level && (edge & CCB_SELECT) && !(edge & CCB_START)) g_pf.m.sel = 3;   // the Exit To Map line
+        if (level && (edge & BIT(CCB_SELECT)) && !(edge & BIT(CCB_START))) g_pf.m.sel = 3;   // the Exit To Map line
         if (!select) cc_set_flash_global(g_vm, "g_nPort1State", as_num(2));
         glog("pause opened: level=%d map=%d select=%d edge=0x%x", level, on_map, select, (unsigned)edge);
         just_opened = 1;
     }
-    // Start and Select are the menu's while it's open: the game doesn't see them.
-    uint32_t game_bits = cc & ~CCB_SELECT;
-    if (in_level(g_vm) || in_loader(g_vm, "MAP.swf") || in_select(g_vm)) game_bits &= ~CCB_START;
+    // Start and Select are the menu's while it's open (game_bits = 0 then). When the scripts block the
+    // pause (g_bNoPause), Start goes to the game, as on the Vita: at character select it may be how a
+    // player joins.
+    uint32_t game_bits = cc & ~BIT(CCB_SELECT);
     if (g_pf.open) game_bits = 0;
     memset(cc_keys, 0, sizeof cc_keys);
     cc_port_keys(1, game_bits);
