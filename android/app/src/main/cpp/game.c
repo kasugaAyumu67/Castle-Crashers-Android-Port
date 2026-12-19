@@ -327,54 +327,18 @@ static void clear_surface(void) {
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 }
 
-// ---- Scenes: the title comes first. MENU.swf is the title (its root, its buttons from the game's
-// own art). Its buttons work by keyboard or pad (up/down, accept, back) and by touch: a finger on a
-// button moves the cursor onto it, and lifting the finger there chooses it. Local Game opens the mode
-// menu; Castle Crashers starts MAIN.swf, and from there the scripts take over (the character select).
+// ---- Scenes: the title comes first. MENU.swf is the title (its root, its own buttons panel and cursor).
+// Up and down move the cursor, accept chooses it. Local Game opens the mode menu; Castle Crashers
+// starts MAIN.swf, and from there the scripts take over (the character select).
 enum { SCENE_TITLE, SCENE_MODES, SCENE_GAME };
 static int g_scene = SCENE_GAME;
 static Movie *g_menu;            // MENU.swf, the title
 static AsMc *g_panel, *g_modes;  // the title's buttons panel, and the mode menu while it is up
 static int g_title_item;         // the cursor: CC_MENU_PLAY, CC_MENU_OPTIONS or CC_MENU_QUIT
-static int g_t_active, g_t_item = -1;   // touch: a finger is on the title, and on which button (-1 none)
 
 // Every scene is drawn on the game's stage: MENU.swf is laid out for it, and its own stage size
 // scaled the title off to one side.
 static Movie *scene_movie(void) { return g_start; }
-
-// Centers a panel on the title's stage: its box measured (render_mc_bounds, twips at 20 a pixel) and
-// moved so the box sits in the middle. A box measured before the panel has its frame is empty or
-// huge, so the measure is only trusted when it is a sane size, and it is retried for some frames.
-static AsMc *g_center_target;
-static int g_center_frames;
-
-// Not moved: MENU.swf places the buttons, and the first try at centering put the panel partly off the
-// stage. This only logs where the panel's box is (stage pixels), for checking on the phone.
-static int center_panel_try(AsMc *mc) {
-    float r[4];
-    render_mc_bounds(mc, mc->m, r);
-    float w = (r[2] - r[0]) / 20.0f, h = (r[3] - r[1]) / 20.0f;
-    if (!(w > 20 && h > 20 && w < g_start->stage_w * 2 && h < g_start->stage_h * 2)) return 0;
-    glog("panel box %.0fx%.0f px at %.0f,%.0f (not moved)", w, h, r[0] / 20.0f, r[1] / 20.0f);
-    return 1;
-}
-
-static void center_panel(AsMc *mc) {
-    g_center_target = mc;
-    g_center_frames = 180;   // about 6 seconds of frames
-}
-
-// Each frame until the panel is centered (or the tries run out).
-static void center_tick(void) {
-    if (!g_center_target || g_center_frames <= 0) return;
-    g_center_frames--;
-    if (center_panel_try(g_center_target)) {
-        g_center_target = NULL;
-    } else if (g_center_frames == 0) {
-        glog("panel not measured: left where it is");
-        g_center_target = NULL;
-    }
-}
 
 static void title_highlight(int item) {
     g_title_item = item;
@@ -387,7 +351,6 @@ static void title_show(void) {
     g_vm->root = as_mc_new(g_vm, g_menu, &g_menu->root, NULL, 0);
     cc_native_root_functions(g_vm, &g_vm->root->obj);
     g_panel = cc_menu_attach(g_vm, 0, 0);
-    center_panel(g_panel);
     title_highlight(CC_MENU_PLAY);
     glog("title: panel %s", g_panel ? "up" : "missing (buttonchoices not in MENU.swf)");
 }
@@ -403,74 +366,17 @@ static void game_begin(void) {
 
 static void open_modes(void) {
     g_modes = cc_modemenu_attach(g_vm, 0, 0);
-    center_panel(g_modes);
     g_scene = SCENE_MODES;
     glog("title: Local Game -> mode menu %s", g_modes ? "up" : "missing (modemenu not in MENU.swf)");
 }
 
-// A title button chosen (by key or by touch).
+// A title button chosen.
 static void title_press(int item) {
     if (g_scene == SCENE_TITLE) {
         if (item == CC_MENU_PLAY) open_modes();
         else glog("title: item %d has no action in this build", item);
     } else if (g_scene == SCENE_MODES) {
         game_begin();   // Castle Crashers, the only mode in this build
-    }
-}
-
-// The title button under a point of the surface, or -1. Uses the same view as the frame.
-static int title_item_at(float x, float y) {
-    if (!g_panel) return -1;
-    ViewFit v = view_fit(g_surf_w, g_surf_h, (float)g_start->stage_w, (float)g_start->stage_h, g_mode);
-    float sx = (x - v.ox) / v.scale, sy = (y - v.oy) / v.scale;
-    for (int i = CC_MENU_PLAY; i <= CC_MENU_QUIT; i++) {
-        float r[4];
-        if (cc_menu_item_rect(g_vm, g_panel, i, r) && sx >= r[0] && sx <= r[2] && sy >= r[1] && sy <= r[3]) return i;
-    }
-    return -1;
-}
-
-// The title's cursor, drawn here: a frame around the chosen button, on the same box the touch uses,
-// so it shows whatever MENU.swf's own highlight does.
-static void draw_title_cursor(float sw, float sh) {
-    if (g_scene != SCENE_TITLE || !g_panel) return;
-    float r[4];
-    if (!cc_menu_item_rect(g_vm, g_panel, g_title_item, r)) return;
-    ViewFit v = view_fit(sw, sh, (float)g_start->stage_w, (float)g_start->stage_h, g_mode);
-    float x = v.ox + r[0] * v.scale, y = v.oy + r[1] * v.scale;
-    float w = (r[2] - r[0]) * v.scale, h = (r[3] - r[1]) * v.scale;
-    float t = 4.0f;   // frame thickness, pixels
-    gl_draw_quad(g_white, x - t, y - t, w + 2 * t, t, 0.9f, sw, sh);   // top
-    gl_draw_quad(g_white, x - t, y + h, w + 2 * t, t, 0.9f, sw, sh);   // bottom
-    gl_draw_quad(g_white, x - t, y, t, h, 0.9f, sw, sh);               // left
-    gl_draw_quad(g_white, x + w, y, t, h, 0.9f, sw, sh);               // right
-}
-
-// Touch on the title, read each frame from the finger on screen: the cursor follows it onto the
-// button it is over, and lifting the finger over a button chooses it. The mode menu takes a tap.
-static void title_touch(void) {
-    pthread_mutex_lock(&g_touch_lock);
-    TouchPointer q = {0};
-    int found = 0;
-    for (int i = 0; i < TOUCH_MAX_POINTERS; i++) {
-        if (g_touch.p[i].active) { q = g_touch.p[i]; found = 1; break; }
-    }
-    pthread_mutex_unlock(&g_touch_lock);
-    if (found) {
-        int it = g_scene == SCENE_TITLE ? title_item_at(q.x, q.y) : -1;
-        if (!g_t_active) {
-            g_t_active = 1;
-            g_t_item = it;
-            if (it >= 0) title_highlight(it);
-        } else if (it >= 0 && it != g_t_item) {   // the cursor follows the finger
-            g_t_item = it;
-            title_highlight(it);
-        }
-    } else if (g_t_active) {
-        g_t_active = 0;
-        if (g_scene == SCENE_MODES) title_press(-1);
-        else if (g_t_item >= 0) title_press(g_t_item);
-        g_t_item = -1;
     }
 }
 
@@ -661,11 +567,7 @@ void game_frame(void) {
     unsigned pf = menu_bits(cc);
     unsigned pf_pressed = pf & ~g_prev_pf;
     g_prev_pf = pf;
-    if (g_scene != SCENE_GAME) {
-        center_tick();
-        title_touch();
-        title_input(pf_pressed);
-    }
+    if (g_scene != SCENE_GAME) title_input(pf_pressed);
 
     // Start (the pause button) and Select (the map button) open the pause menu on the press, once
     // per press: the edge, not the hold. In a level the menu offers Exit To Map, and the map button
@@ -806,7 +708,6 @@ void game_frame(void) {
 
     // The menu over the frozen game, then the touch controls over the whole surface.
     if (g_scene == SCENE_GAME && g_pf.open) draw_pause(g_surf_w, g_surf_h);
-    else draw_title_cursor(g_surf_w, g_surf_h);
     pthread_mutex_lock(&g_touch_lock);
     touch_overlay_build(&g_touch_layout, &g_touch, (int)g_surf_w, (int)g_surf_h, &g_overlay, g_quads, &g_nquads);
     pthread_mutex_unlock(&g_touch_lock);
