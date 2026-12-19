@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "gl_draw.h"
+#include "cc_host.h"
 #include "platform_log.h"
 
 // One vertex as the shaders read it: position (surface pixels), colour bytes RGBA, texture coords.
@@ -276,6 +277,31 @@ unsigned gl_texture_create(int w, int h, const unsigned char *rgba) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     return (unsigned)t;
+}
+
+void gl_draw_tris(const void *verts, int n, float surf_w, float surf_h) {
+    static GlVert buf[1200];
+    const CcVert *cv = verts;
+    if (!g_ready || !cv || n <= 0 || n > 1200) return;
+    for (int i = 0; i < n; i++) {
+        buf[i].x = cv[i].x;
+        buf[i].y = cv[i].y;
+        memcpy(buf[i].c, cv[i].rgba, 4);
+        buf[i].u = buf[i].v = 0;
+    }
+    float wvp[16];
+    Mat id = {1, 0, 0, 1, 0, 0};
+    wvp_for(&id, surf_w, surf_h, wvp);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, (GLsizei)surf_w, (GLsizei)surf_h);
+    glUseProgram(g_prog_color);
+    glUniformMatrix4fv(g_loc_color_wvp, 1, GL_FALSE, wvp);
+    glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
+    upload_and_draw(buf, n);
+    glEnable(GL_STENCIL_TEST);
 }
 
 void gl_draw_quad(unsigned tex, float x, float y, float w, float h, float alpha, float surf_w, float surf_h) {

@@ -707,6 +707,12 @@ void game_frame(void) {
     glDisable(GL_SCISSOR_TEST);
 
     // The menu over the frozen game, then the touch controls over the whole surface.
+    // The title's glow (the power button for Quit, lit when chosen): cc_menu_power_button's triangles.
+    if (g_scene == SCENE_TITLE && g_panel) {
+        static CcVert glow[1200];
+        int gn = cc_menu_power_button(g_panel, screen, glow, 1200);
+        gl_draw_tris(glow, gn, g_surf_w, g_surf_h);
+    }
     if (g_scene == SCENE_GAME && g_pf.open) draw_pause(g_surf_w, g_surf_h);
     pthread_mutex_lock(&g_touch_lock);
     touch_overlay_build(&g_touch_layout, &g_touch, (int)g_surf_w, (int)g_surf_h, &g_overlay, g_quads, &g_nquads);
