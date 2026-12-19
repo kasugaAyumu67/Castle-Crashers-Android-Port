@@ -31,4 +31,7 @@ void game_frame(void);
 // Saves progress and releases the game. Call on the GL thread.
 void game_stop(void);
 
+// 1 once Quit was chosen on the title: the activity closes.
+int game_quit_requested(void);
+
 #endif

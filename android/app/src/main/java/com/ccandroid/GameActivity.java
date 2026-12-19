@@ -237,6 +237,11 @@ public class GameActivity extends Activity {
         public void onDrawFrame(GL10 gl) {
             if (started) {
                 NativeCore.gameFrame();
+                if (NativeCore.gameQuitRequested()) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { GameActivity.this.finish(); }
+                    });
+                }
             } else {
                 gl.glClearColor(0f, 0f, 0f, 1f);
                 gl.glClear(GL10.GL_COLOR_BUFFER_BIT);

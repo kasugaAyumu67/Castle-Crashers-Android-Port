@@ -42,5 +42,6 @@ final class NativeCore {
     static native void gameSetView(int viewMode);
     static native void gameSetButtons(int bits);
     static native void gameFrame();
+    static native boolean gameQuitRequested();   // Quit chosen on the title
     static native void gameStop();
 }

@@ -65,6 +65,12 @@ Java_com_ccandroid_NativeCore_gameFrame(JNIEnv *env, jclass cls) {
     game_frame();
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_ccandroid_NativeCore_gameQuitRequested(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    return game_quit_requested() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL
 Java_com_ccandroid_NativeCore_gameStop(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;

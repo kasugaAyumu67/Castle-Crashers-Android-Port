@@ -330,8 +330,10 @@ static void clear_surface(void) {
 // ---- Scenes: the title comes first. MENU.swf is the title (its root, its own buttons panel and cursor).
 // Up and down move the cursor, accept chooses it. Local Game opens the mode menu; Castle Crashers
 // starts MAIN.swf, and from there the scripts take over (the character select).
-enum { SCENE_TITLE, SCENE_MODES, SCENE_GAME };
+enum { SCENE_TITLE, SCENE_MODES, SCENE_HELP, SCENE_GAME };
 static int g_scene = SCENE_GAME;
+static PauseFlow g_hf;      // Help & Options on the title: the pause menu's own help and settings flow
+static int g_quit_request;  // Quit chosen on the title: the activity closes
 static Movie *g_menu;            // MENU.swf, the title
 static AsMc *g_panel, *g_modes;  // the title's buttons panel, and the mode menu while it is up
 static int g_title_item;         // the cursor: CC_MENU_PLAY, CC_MENU_OPTIONS or CC_MENU_QUIT
@@ -370,18 +372,68 @@ static void open_modes(void) {
     glog("title: Local Game -> mode menu %s", g_modes ? "up" : "missing (modemenu not in MENU.swf)");
 }
 
+// The mode menu after Local Game (1: shown; 0: Local Game starts Castle Crashers directly).
+#define CC_TITLE_MODE_MENU 1
+
+static void open_help(void);
+
 // A title button chosen.
 static void title_press(int item) {
     if (g_scene == SCENE_TITLE) {
-        if (item == CC_MENU_PLAY) open_modes();
-        else glog("title: item %d has no action in this build", item);
+        if (item == CC_MENU_PLAY) {
+            if (CC_TITLE_MODE_MENU) open_modes();
+            else game_begin();
+        } else if (item == CC_MENU_OPTIONS) {
+            open_help();
+        } else if (item == CC_MENU_QUIT) {
+            glog("title: Quit");
+            g_quit_request = 1;
+        }
     } else if (g_scene == SCENE_MODES) {
         game_begin();   // Castle Crashers, the only mode in this build
     }
 }
 
+// Help & Options: the pause menu's Help & Options page (How to Play, Controls, Settings), on the title.
+static void open_help(void) {
+    pause_flow_open(&g_hf, &g_settings, 0);
+    pause_menu_open_help(&g_hf.m);
+    g_scene = SCENE_HELP;
+    glog("title: Help & Options");
+}
+
+static void draw_help(float sw, float sh) {
+    if (!g_pause_mv) return;
+    float k = fminf(sw / 848.0f, sh / 480.0f);
+    float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
+    render_begin(&g_pause_ui);
+    g_pause_ui.view[2] = sw;
+    g_pause_ui.view[3] = sh;
+    pause_menu_build(&g_hf.m, g_pause_mv, k, &g_pause_ui);
+    if (g_hf.m.page == PG_BOOK && !g_hf.m.book_new) help_book_build(&g_hf.hb, g_pause_mv, k, &g_pause_ui);
+    shift_list(&g_pause_ui, ox, oy);
+    gl_draw_list(&g_pause_ui, sw, sh);
+}
+
 // The keys and the pad: up/down move the cursor, accept chooses, back goes back.
 static void title_input(unsigned pressed) {
+    if (g_scene == SCENE_HELP) {
+        pause_flow_update(&g_hf, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, 0, pressed, 1.0f / 30.0f);
+        if (g_hf.sound >= 0) {
+            audio_sfx_play(g_hf.sound == 0 ? "sound_toggle_b.wav" : "sound_player_select.wav", 1, 0, 0, &g_pf);
+            g_hf.sound = -1;
+        }
+        if (g_hf.settings_changed) {
+            g_hf.settings_changed = 0;
+            apply_settings();
+            save_settings();
+        }
+        if (!g_hf.open) {
+            g_scene = SCENE_TITLE;   // back to the title's buttons, cursor where it was
+            glog("title: back from Help & Options");
+        }
+        return;
+    }
     if (g_scene == SCENE_TITLE) {
         if (pressed & PF_UP) title_highlight((g_title_item + 2) % 3);
         if (pressed & PF_DOWN) title_highlight((g_title_item + 1) % 3);
@@ -539,6 +591,9 @@ void game_touch_up(int id) {
     touch_input_up(&g_touch, id);
     pthread_mutex_unlock(&g_touch_lock);
 }
+
+// Quit was chosen on the title: the activity closes (polled by the activity).
+int game_quit_requested(void) { return g_quit_request; }
 
 void game_frame(void) {
     if (!g_ready) {
@@ -713,6 +768,7 @@ void game_frame(void) {
         int gn = cc_menu_power_button(g_panel, screen, glow, 1200);
         gl_draw_tris(glow, gn, g_surf_w, g_surf_h);
     }
+    if (g_scene == SCENE_HELP) draw_help(g_surf_w, g_surf_h);
     if (g_scene == SCENE_GAME && g_pf.open) draw_pause(g_surf_w, g_surf_h);
     pthread_mutex_lock(&g_touch_lock);
     touch_overlay_build(&g_touch_layout, &g_touch, (int)g_surf_w, (int)g_surf_h, &g_overlay, g_quads, &g_nquads);
