@@ -231,6 +231,16 @@ static double now_seconds(void) {
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
+// Frame timing: each stage of game_frame reports itself in game_log.txt only when it took longer than
+// 200 ms, so a stall shows which stage holds the frame.
+static double g_stage_t;
+static void stage_start(void) { g_stage_t = now_seconds(); }
+static void stage_mark(const char *what) {
+    double t = now_seconds(), d = t - g_stage_t;
+    if (d > 0.2) glog("slow frame: %s took %.0f ms", what, d * 1000);
+    g_stage_t = t;
+}
+
 static void warn_cb(AsVm *vm, const char *msg) {
     (void)vm;
     LOGI_("AS warning: %s\n", msg);
@@ -612,6 +622,7 @@ void game_touch_up(int id) {
 int game_quit_requested(void) { return g_quit_request; }
 
 void game_frame(void) {
+    stage_start();
     if (!g_ready) {
         clear_surface();
         return;
@@ -697,6 +708,7 @@ void game_frame(void) {
             }
         }
     }
+    stage_mark("input and menus");
     if (g_pf.open) g_acc = 0;   // the game stands still under the menu, with no burst after it
 
     {
@@ -758,6 +770,7 @@ void game_frame(void) {
         }
     }
 
+    stage_mark("game ticks");
     // The stage fills the view's height and keeps its proportions (view_fit.h).
     Movie *sm = scene_movie();
     ViewFit v = view_fit(g_surf_w, g_surf_h, (float)sm->stage_w, (float)sm->stage_h, g_mode);
@@ -776,6 +789,7 @@ void game_frame(void) {
     as_render_mc(g_vm->root, screen, CX_IDENTITY, &g_vb);
     gl_draw_list(&g_vb, g_surf_w, g_surf_h);
     glDisable(GL_SCISSOR_TEST);
+    stage_mark("stage draw");
 
     // The menu over the frozen game, then the touch controls over the whole surface.
     // The title's glow (the power button for Quit, lit when chosen): cc_menu_power_button's triangles.
@@ -786,6 +800,7 @@ void game_frame(void) {
     }
     if (g_scene == SCENE_HELP) draw_help(g_surf_w, g_surf_h);
     if (g_scene == SCENE_GAME && g_pf.open) draw_pause(g_surf_w, g_surf_h);
+    stage_mark("menu draw");
     pthread_mutex_lock(&g_touch_lock);
     touch_overlay_build(&g_touch_layout, &g_touch, (int)g_surf_w, (int)g_surf_h, &g_overlay, g_quads, &g_nquads);
     pthread_mutex_unlock(&g_touch_lock);
@@ -794,6 +809,7 @@ void game_frame(void) {
         const TouchQuad *q = &g_quads[i];
         gl_draw_quad(q->tex, q->x, q->y, q->w, q->h, q->alpha, g_surf_w, g_surf_h);
     }
+    stage_mark("touch controls");
 }
 
 void game_stop(void) {
