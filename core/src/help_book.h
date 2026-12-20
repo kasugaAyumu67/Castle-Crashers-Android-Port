@@ -55,6 +55,9 @@ int help_book_update(HelpBook *hb, unsigned pressed, float dt, int *sound);
 // The book and its page through k (stage pixels -> screen pixels); the game font
 // (as_render_set_font) draws the words. pause_swf: PAUSE.swf or MENU.swf (both carry the art).
 void help_book_build(const HelpBook *hb, Movie *pause_swf, float k, DrawList *out);
+// The Settings' volume bar on its own (the game's art from PAUSE.swf): ten blocks, the first `level`
+// lit. (x, y) is its centre and w its width, in stage pixels through k; alpha fades it.
+void help_book_bar(Movie *pause_swf, float k, float x, float y, float w, int level, float alpha, DrawList *out);
 // FRESHLOGO.swf when the app has it: Settings shows its sticker in place of the word FRESH
 extern Movie *help_book_fresh_logo;
 

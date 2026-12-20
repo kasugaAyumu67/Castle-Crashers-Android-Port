@@ -69,6 +69,7 @@ static Movie *g_pause_mv;
 // under it.
 static Settings g_settings;
 static PauseFlow g_pf;
+static PauseFlow g_hf;   // Help & Options on the title: the pause menu's own help and settings flow
 static char g_settings_path[1024], g_touch_path[1024];
 static unsigned g_prev_pf;          // last frame's menu buttons (PF_*), for the presses
 static uint32_t g_prev_cc;          // last frame's CCB_* buttons, for the Start / Select presses
@@ -161,6 +162,42 @@ static void shift_list(DrawList *dl, float dx, float dy) {
 static const float ED_BTN_X[2] = {300.0f, 548.0f};   // centres: 0 Back, 1 Save
 static const char *ED_BTN_LABEL[2] = {"Back", "Save"};
 
+// The two sliders, drawn with the Settings' volume bar (help_book_bar, the game's art from PAUSE.swf):
+// 0 size (scale 0.5..1.6), 1 opacity (alpha 0.2..1). Drag along a bar with a finger to set it.
+#define ED_BAR_X 424.0f
+#define ED_BAR_W 260.0f
+#define ED_BAR_Y0 186.0f
+#define ED_BAR_Y1 236.0f
+static const char *ED_BAR_LABEL[2] = {"Size", "Opacity"};
+static const float ED_BAR_YS[2] = {ED_BAR_Y0, ED_BAR_Y1};
+// the Y, A and DEF buttons do nothing while the editor is open: sizes come from the bars, and Back
+// and Save are the way out
+#define ED_IGNORED (PF_BIGGER | PF_SMALLER | PF_BACK)
+
+static int editing_sel(void);
+
+static int editor_level(int bar) {
+    const TouchElem *e = &g_touch_layout.el[editing_sel()];
+    float v = bar == 0 ? (e->scale - 0.5f) / 1.1f : (e->alpha - 0.2f) / 0.8f;
+    int level = (int)lroundf(v * 10);
+    return level < 0 ? 0 : level > 10 ? 10 : level;
+}
+
+static void editor_to_stage(float x, float y, float sw, float sh, float *sx, float *sy) {
+    float k = fminf(sw / 848.0f, sh / 480.0f);
+    *sx = (x - (sw - 848.0f * k) / 2) / k;
+    *sy = (y - (sh - 480.0f * k) / 2) / k;
+}
+
+static int editor_bar_at(float sx, float sy) {
+    for (int i = 0; i < 2; i++) {
+        if (sx >= ED_BAR_X - ED_BAR_W / 2 - 10 && sx <= ED_BAR_X + ED_BAR_W / 2 + 10 &&
+            sy >= ED_BAR_YS[i] - 16 && sy <= ED_BAR_YS[i] + 16)
+            return i;
+    }
+    return -1;
+}
+
 static void editor_button_rect(int i, float r[4]) {
     r[0] = ED_BTN_X[i] - ED_BTN_W / 2;
     r[1] = ED_BTN_Y;
@@ -177,14 +214,23 @@ static void draw_editor_buttons(float k) {
         as_render_host_text(ED_BTN_LABEL[i], ED_BTN_X[i] - 1, ED_BTN_Y + ED_BTN_H / 2 + 1, 0.9f, 0.9f, 2, m, shadow, &g_pause_ui);
         as_render_host_text(ED_BTN_LABEL[i], ED_BTN_X[i], ED_BTN_Y + ED_BTN_H / 2, 0.9f, 0.9f, 2, m, white, &g_pause_ui);
     }
+    for (int i = 0; i < 2; i++) {
+        as_render_host_text(ED_BAR_LABEL[i], ED_BAR_X - ED_BAR_W / 2, ED_BAR_YS[i] - 26, 0.8f, 0.8f, 0, m, white, &g_pause_ui);
+        if (g_pause_mv) help_book_bar(g_pause_mv, k, ED_BAR_X, ED_BAR_YS[i], ED_BAR_W, editor_level(i), 1.0f, &g_pause_ui);
+    }
 }
 
 // The touch editor's Back and Save, read from the finger like the title's buttons: a tap that starts
 // and ends on one of them chooses it.
-static int g_ed_active, g_ed_press = -1;
+static int g_ed_active, g_ed_press = -1, g_bar_drag = -1;
 static float g_ed_x, g_ed_y;
 static int g_was_editing;
 static TouchLayout g_layout_before;   // the layout when the editor opened (Back restores it)
+
+static int editing_sel(void) {
+    PauseFlow *f = g_pf.editing ? &g_pf : g_hf.editing ? &g_hf : NULL;
+    return f ? f->ed.sel : 0;
+}
 
 static int editor_button_at(float x, float y, float sw, float sh) {
     float k = fminf(sw / 848.0f, sh / 480.0f);
@@ -198,10 +244,24 @@ static int editor_button_at(float x, float y, float sw, float sh) {
     return -1;
 }
 
+static PauseFlow *editing_flow(void) { return g_pf.editing ? &g_pf : g_hf.editing ? &g_hf : NULL; }
+
+// A finger on a bar sets the chosen control: its size (scale) or its opacity (alpha), by where it is.
+static void set_from_bar(PauseFlow *f, int bar, float sx) {
+    float frac = (sx - (ED_BAR_X - ED_BAR_W / 2)) / ED_BAR_W;
+    frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+    int level = (int)lroundf(frac * 10);
+    TouchElem *e = &g_touch_layout.el[f->ed.sel];
+    if (bar == 0) e->scale = 0.5f + level / 10.0f * 1.1f;
+    else e->alpha = 0.2f + level / 10.0f * 0.8f;
+    f->ed.changed = 1;
+}
+
 static void editor_touch(void) {
-    if (g_pf.editing && !g_was_editing) g_layout_before = g_touch_layout;   // the editor just opened
-    g_was_editing = g_pf.editing;
-    if (!g_pf.editing) { g_ed_active = 0; g_ed_press = -1; return; }
+    PauseFlow *f = editing_flow();
+    if (f && !g_was_editing) g_layout_before = g_touch_layout;   // the editor just opened
+    g_was_editing = f != NULL;
+    if (!f) { g_ed_active = 0; g_ed_press = -1; return; }
     pthread_mutex_lock(&g_touch_lock);
     TouchPointer q = {0};
     int found = 0;
@@ -212,40 +272,49 @@ static void editor_touch(void) {
     if (found) {
         g_ed_x = q.x;
         g_ed_y = q.y;
+        float sx, sy;
+        editor_to_stage(q.x, q.y, g_surf_w, g_surf_h, &sx, &sy);
         if (!g_ed_active) {
             g_ed_active = 1;
-            g_ed_press = editor_button_at(q.x, q.y, g_surf_w, g_surf_h);
+            g_bar_drag = editor_bar_at(sx, sy);
+            g_ed_press = g_bar_drag >= 0 ? -1 : editor_button_at(q.x, q.y, g_surf_w, g_surf_h);
         }
+        if (g_bar_drag >= 0) set_from_bar(f, g_bar_drag, sx);
     } else if (g_ed_active) {
         g_ed_active = 0;
+        g_bar_drag = -1;
         int rel = editor_button_at(g_ed_x, g_ed_y, g_surf_w, g_surf_h);
         if (rel >= 0 && rel == g_ed_press) {
             if (rel == 0) {   // Back: the layout as it was, nothing saved
                 g_touch_layout = g_layout_before;
-                g_pf.ed.changed = 0;
+                f->ed.changed = 0;
             }
-            g_pf.ed.open = 0;   // the editor closes; pause_flow_update takes it from here (saves if changed)
+            f->ed.open = 0;   // the editor closes; pause_flow_update takes it from here (saves if changed)
         }
         g_ed_press = -1;
     }
 }
 
+// The touch editor, drawn over the book's backdrop from PAUSE.swf: its two buttons, then the control
+// being moved. f is the flow that opened it (the pause menu's, or Help & Options' on the title).
+static void draw_editor(const PauseFlow *f, float sw, float sh) {
+    float k = fminf(sw / 848.0f, sh / 480.0f);
+    float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
+    render_begin(&g_pause_ui);
+    g_pause_ui.view[2] = sw;
+    g_pause_ui.view[3] = sh;
+    if (g_pause_mv) pause_menu_build(&f->m, g_pause_mv, k, &g_pause_ui);
+    draw_editor_buttons(k);
+    shift_list(&g_pause_ui, ox, oy);
+    gl_draw_list(&g_pause_ui, sw, sh);
+    float cx, cy, r;
+    touch_geometry(&g_touch_layout, (int)sw, (int)sh, f->ed.sel, &cx, &cy, &r);
+    gl_draw_quad(g_white, cx - r, cy - r, 2 * r, 2 * r, 0.35f, sw, sh);
+}
+
 static void draw_pause(float sw, float sh) {
     if (g_pf.editing) {
-        // the book's own backdrop from PAUSE.swf, then the two buttons, then the control being moved
-        float k = fminf(sw / 848.0f, sh / 480.0f);
-        float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
-        render_begin(&g_pause_ui);
-        g_pause_ui.view[2] = sw;
-        g_pause_ui.view[3] = sh;
-        if (g_pause_mv) pause_menu_build(&g_pf.m, g_pause_mv, k, &g_pause_ui);
-        draw_editor_buttons(k);
-        shift_list(&g_pause_ui, ox, oy);
-        gl_draw_list(&g_pause_ui, sw, sh);
-        int sel = g_pf.ed.sel;
-        float cx, cy, r;
-        touch_geometry(&g_touch_layout, (int)sw, (int)sh, sel, &cx, &cy, &r);
-        gl_draw_quad(g_white, cx - r, cy - r, 2 * r, 2 * r, 0.35f, sw, sh);
+        draw_editor(&g_pf, sw, sh);
         return;
     }
     if (!g_pause_mv) return;
@@ -429,7 +498,6 @@ static void clear_surface(void) {
 // starts MAIN.swf, and from there the scripts take over (the character select).
 enum { SCENE_TITLE, SCENE_MODES, SCENE_HELP, SCENE_GAME };
 static int g_scene = SCENE_GAME;
-static PauseFlow g_hf;      // Help & Options on the title: the pause menu's own help and settings flow
 static int g_quit_request;  // Quit chosen on the title: the activity closes
 static Movie *g_menu;            // MENU.swf, the title
 static AsMc *g_panel, *g_modes;  // the title's buttons panel, and the mode menu while it is up
@@ -508,6 +576,10 @@ static void open_help(void) {
 }
 
 static void draw_help(float sw, float sh) {
+    if (g_hf.editing) {
+        draw_editor(&g_hf, sw, sh);
+        return;
+    }
     if (!g_pause_mv) return;
     float k = fminf(sw / 848.0f, sh / 480.0f);
     float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
@@ -523,7 +595,8 @@ static void draw_help(float sw, float sh) {
 // The keys and the pad: up/down move the cursor, accept chooses, back goes back.
 static void title_input(unsigned pressed) {
     if (g_scene == SCENE_HELP) {
-        pause_flow_update(&g_hf, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, 0, pressed, 1.0f / 30.0f);
+        pause_flow_update(&g_hf, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, 0,
+                          pressed & ~(g_hf.editing ? ED_IGNORED : 0), 1.0f / 30.0f);
         if (g_hf.sound >= 0) {
             audio_sfx_play(g_hf.sound == 0 ? "sound_toggle_b.wav" : "sound_player_select.wav", 1, 0, 0, &g_pf);
             g_hf.sound = -1;
@@ -532,6 +605,10 @@ static void title_input(unsigned pressed) {
             g_hf.settings_changed = 0;
             apply_settings();
             save_settings();
+        }
+        if (g_hf.layout_changed) {
+            g_hf.layout_changed = 0;
+            if (!touch_layout_save(&g_touch_layout, g_touch_path)) LOGE_("could not write touch.txt\n");
         }
         if (!g_hf.open) {
             g_scene = SCENE_TITLE;   // back to the title's buttons, cursor where it was
@@ -773,7 +850,8 @@ void game_frame(void) {
     // The menu takes this frame's presses; closing it sets the game's state as the Vita does.
     editor_touch();
     if (g_pf.open && !just_opened) {
-        pause_flow_update(&g_pf, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, pf, pf_pressed, frame_dt);
+        pause_flow_update(&g_pf, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, pf & ~(g_pf.editing ? ED_IGNORED : 0),
+                          pf_pressed & ~(g_pf.editing ? ED_IGNORED : 0), frame_dt);
         if (g_pf.settings_changed) {
             g_pf.settings_changed = 0;
             apply_settings();

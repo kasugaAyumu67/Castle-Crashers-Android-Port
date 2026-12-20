@@ -737,6 +737,12 @@ static void dpad_prompt(DrawList *out, Art *a, float k, int right, float x, cons
     text(out, k, label, x + d / 2 + 6, y, 16, 1, 0xdddddd, alpha);
 }
 
+void help_book_bar(Movie *mv, float k, float x, float y, float w, int level, float alpha, DrawList *out) {
+    Art *a = art_for(mv);
+    if (!a) return;
+    volume_bar(out, a, k, x, y, w, level, 1, alpha);
+}
+
 void help_book_build(const HelpBook *hb, Movie *mv, float k, DrawList *out) {
     Art *a = art_for(mv);
     float alpha = hb->alpha;
