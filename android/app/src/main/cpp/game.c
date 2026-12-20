@@ -159,8 +159,8 @@ static void shift_list(DrawList *dl, float dx, float dy) {
 #define ED_BTN_W 180.0f
 #define ED_BTN_H 50.0f
 #define ED_BTN_Y 36.0f
-static const float ED_BTN_X[2] = {300.0f, 548.0f};   // centres: 0 Back, 1 Save
-static const char *ED_BTN_LABEL[2] = {"Back", "Save"};
+static const float ED_BTN_X[3] = {212.0f, 424.0f, 636.0f};   // centres: 0 Back, 1 Reset, 2 Save
+static const char *ED_BTN_LABEL[3] = {"Back", "Reset", "Save"};
 
 // The two sliders, drawn with the Settings' volume bar (help_book_bar, the game's art from PAUSE.swf):
 // 0 size (scale 0.5..1.6), 1 opacity (alpha 0.2..1). Drag along a bar with a finger to set it.
@@ -210,12 +210,12 @@ static void draw_editor_buttons(float k) {
     Mat m = {k, 0, 0, k, 0, 0};
     CXform shadow = {{0, 0, 0, 1}, {0, 0, 0, 0}};
     CXform white = {{1, 1, 1, 1}, {0, 0, 0, 0}};
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         as_render_host_text(ED_BTN_LABEL[i], ED_BTN_X[i] - 1, ED_BTN_Y + ED_BTN_H / 2 + 1, 0.9f, 0.9f, 2, m, shadow, &g_pause_ui);
         as_render_host_text(ED_BTN_LABEL[i], ED_BTN_X[i], ED_BTN_Y + ED_BTN_H / 2, 0.9f, 0.9f, 2, m, white, &g_pause_ui);
     }
     for (int i = 0; i < 2; i++) {
-        as_render_host_text(ED_BAR_LABEL[i], ED_BAR_X - ED_BAR_W / 2, ED_BAR_YS[i] - 26, 0.8f, 0.8f, 0, m, white, &g_pause_ui);
+        as_render_host_text(ED_BAR_LABEL[i], ED_BAR_X - ED_BAR_W / 2 - 12, ED_BAR_YS[i] + 6, 0.8f, 0.8f, 0, m, white, &g_pause_ui);
         if (g_pause_mv) help_book_bar(g_pause_mv, k, ED_BAR_X, ED_BAR_YS[i], ED_BAR_W, editor_level(i), 1.0f, &g_pause_ui);
     }
 }
@@ -223,6 +223,21 @@ static void draw_editor_buttons(float k) {
 // The touch editor's Back and Save, read from the finger like the title's buttons: a tap that starts
 // and ends on one of them chooses it.
 static int g_ed_active, g_ed_press = -1, g_bar_drag = -1;
+static int g_el_drag = -1;          // the control under the finger, while it is dragged (-1 none)
+static float g_el_x, g_el_y;        // where the finger was, for the drag
+
+// The control under a point of the surface (the nearest, within reach), or -1.
+static int element_at(float x, float y, float sw, float sh) {
+    int best = -1;
+    float best_d = 1e30f;
+    for (int e = 0; e < TL_COUNT; e++) {
+        float cx, cy, r;
+        touch_geometry(&g_touch_layout, (int)sw, (int)sh, e, &cx, &cy, &r);
+        float d = hypotf(x - cx, y - cy);
+        if (d <= r * 1.2f && d < best_d) { best = e; best_d = d; }
+    }
+    return best;
+}
 static float g_ed_x, g_ed_y;
 static int g_was_editing;
 static TouchLayout g_layout_before;   // the layout when the editor opened (Back restores it)
@@ -236,7 +251,7 @@ static int editor_button_at(float x, float y, float sw, float sh) {
     float k = fminf(sw / 848.0f, sh / 480.0f);
     float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
     float sx = (x - ox) / k, sy = (y - oy) / k;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         float r[4];
         editor_button_rect(i, r);
         if (sx >= r[0] && sx <= r[2] && sy >= r[1] && sy <= r[3]) return i;
@@ -278,18 +293,37 @@ static void editor_touch(void) {
             g_ed_active = 1;
             g_bar_drag = editor_bar_at(sx, sy);
             g_ed_press = g_bar_drag >= 0 ? -1 : editor_button_at(q.x, q.y, g_surf_w, g_surf_h);
+            g_el_drag = g_bar_drag < 0 && g_ed_press < 0 ? element_at(q.x, q.y, g_surf_w, g_surf_h) : -1;
+            g_el_x = q.x;
+            g_el_y = q.y;
         }
         if (g_bar_drag >= 0) set_from_bar(f, g_bar_drag, sx);
+        if (g_el_drag >= 0) {   // the touched control is the chosen one, and follows the finger
+            f->ed.sel = g_el_drag;
+            float dx = q.x - g_el_x, dy = q.y - g_el_y;
+            if (dx != 0 || dy != 0) {
+                touch_edit_move(&g_touch_layout, (int)g_surf_w, (int)g_surf_h, g_el_drag, dx, dy);
+                f->ed.changed = 1;
+            }
+            g_el_x = q.x;
+            g_el_y = q.y;
+        }
     } else if (g_ed_active) {
         g_ed_active = 0;
         g_bar_drag = -1;
+        g_el_drag = -1;
         int rel = editor_button_at(g_ed_x, g_ed_y, g_surf_w, g_surf_h);
         if (rel >= 0 && rel == g_ed_press) {
-            if (rel == 0) {   // Back: the layout as it was, nothing saved
+            if (rel == 0) {   // Back: the layout as it was when the editor opened, nothing saved
                 g_touch_layout = g_layout_before;
                 f->ed.changed = 0;
+                f->ed.open = 0;   // the editor closes; pause_flow_update takes it from here
+            } else if (rel == 1) {   // Reset: the default layout; the editor stays open, Save keeps it
+                touch_layout_default(&g_touch_layout);
+                f->ed.changed = 1;
+            } else {                 // Save: the editor closes and the layout is kept
+                f->ed.open = 0;
             }
-            f->ed.open = 0;   // the editor closes; pause_flow_update takes it from here (saves if changed)
         }
         g_ed_press = -1;
     }
