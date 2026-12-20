@@ -153,8 +153,95 @@ static void shift_list(DrawList *dl, float dx, float dy) {
 
 // The pause menu, its book and the editor's highlight over the frozen game. The menu is drawn at
 // the largest scale that fits the 848x480 stage, centred.
+// The touch editor's two buttons, in stage pixels (848x480): Back leaves the layout as it was when the
+// editor opened, Save keeps it. Their words come from the game's font (as_render_set_font).
+#define ED_BTN_W 180.0f
+#define ED_BTN_H 50.0f
+#define ED_BTN_Y 36.0f
+static const float ED_BTN_X[2] = {300.0f, 548.0f};   // centres: 0 Back, 1 Save
+static const char *ED_BTN_LABEL[2] = {"Back", "Save"};
+
+static void editor_button_rect(int i, float r[4]) {
+    r[0] = ED_BTN_X[i] - ED_BTN_W / 2;
+    r[1] = ED_BTN_Y;
+    r[2] = ED_BTN_X[i] + ED_BTN_W / 2;
+    r[3] = ED_BTN_Y + ED_BTN_H;
+}
+
+// Draws the buttons' words into g_pause_ui at the stage's scale k (the same way pause_menu.c writes its words).
+static void draw_editor_buttons(float k) {
+    Mat m = {k, 0, 0, k, 0, 0};
+    CXform shadow = {{0, 0, 0, 1}, {0, 0, 0, 0}};
+    CXform white = {{1, 1, 1, 1}, {0, 0, 0, 0}};
+    for (int i = 0; i < 2; i++) {
+        as_render_host_text(ED_BTN_LABEL[i], ED_BTN_X[i] - 1, ED_BTN_Y + ED_BTN_H / 2 + 1, 0.9f, 0.9f, 2, m, shadow, &g_pause_ui);
+        as_render_host_text(ED_BTN_LABEL[i], ED_BTN_X[i], ED_BTN_Y + ED_BTN_H / 2, 0.9f, 0.9f, 2, m, white, &g_pause_ui);
+    }
+}
+
+// The touch editor's Back and Save, read from the finger like the title's buttons: a tap that starts
+// and ends on one of them chooses it.
+static int g_ed_active, g_ed_press = -1;
+static float g_ed_x, g_ed_y;
+static int g_was_editing;
+static TouchLayout g_layout_before;   // the layout when the editor opened (Back restores it)
+
+static int editor_button_at(float x, float y, float sw, float sh) {
+    float k = fminf(sw / 848.0f, sh / 480.0f);
+    float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
+    float sx = (x - ox) / k, sy = (y - oy) / k;
+    for (int i = 0; i < 2; i++) {
+        float r[4];
+        editor_button_rect(i, r);
+        if (sx >= r[0] && sx <= r[2] && sy >= r[1] && sy <= r[3]) return i;
+    }
+    return -1;
+}
+
+static void editor_touch(void) {
+    if (g_pf.editing && !g_was_editing) g_layout_before = g_touch_layout;   // the editor just opened
+    g_was_editing = g_pf.editing;
+    if (!g_pf.editing) { g_ed_active = 0; g_ed_press = -1; return; }
+    pthread_mutex_lock(&g_touch_lock);
+    TouchPointer q = {0};
+    int found = 0;
+    for (int i = 0; i < TOUCH_MAX_POINTERS; i++) {
+        if (g_touch.p[i].active) { q = g_touch.p[i]; found = 1; break; }
+    }
+    pthread_mutex_unlock(&g_touch_lock);
+    if (found) {
+        g_ed_x = q.x;
+        g_ed_y = q.y;
+        if (!g_ed_active) {
+            g_ed_active = 1;
+            g_ed_press = editor_button_at(q.x, q.y, g_surf_w, g_surf_h);
+        }
+    } else if (g_ed_active) {
+        g_ed_active = 0;
+        int rel = editor_button_at(g_ed_x, g_ed_y, g_surf_w, g_surf_h);
+        if (rel >= 0 && rel == g_ed_press) {
+            if (rel == 0) {   // Back: the layout as it was, nothing saved
+                g_touch_layout = g_layout_before;
+                g_pf.ed.changed = 0;
+            }
+            g_pf.ed.open = 0;   // the editor closes; pause_flow_update takes it from here (saves if changed)
+        }
+        g_ed_press = -1;
+    }
+}
+
 static void draw_pause(float sw, float sh) {
     if (g_pf.editing) {
+        // the book's own backdrop from PAUSE.swf, then the two buttons, then the control being moved
+        float k = fminf(sw / 848.0f, sh / 480.0f);
+        float ox = (sw - 848.0f * k) / 2, oy = (sh - 480.0f * k) / 2;
+        render_begin(&g_pause_ui);
+        g_pause_ui.view[2] = sw;
+        g_pause_ui.view[3] = sh;
+        if (g_pause_mv) pause_menu_build(&g_pf.m, g_pause_mv, k, &g_pause_ui);
+        draw_editor_buttons(k);
+        shift_list(&g_pause_ui, ox, oy);
+        gl_draw_list(&g_pause_ui, sw, sh);
         int sel = g_pf.ed.sel;
         float cx, cy, r;
         touch_geometry(&g_touch_layout, (int)sw, (int)sh, sel, &cx, &cy, &r);
@@ -684,6 +771,7 @@ void game_frame(void) {
     cc_port_keys(1, game_bits);
 
     // The menu takes this frame's presses; closing it sets the game's state as the Vita does.
+    editor_touch();
     if (g_pf.open && !just_opened) {
         pause_flow_update(&g_pf, &g_touch_layout, (int)g_surf_w, (int)g_surf_h, pf, pf_pressed, frame_dt);
         if (g_pf.settings_changed) {
